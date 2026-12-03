@@ -8,22 +8,22 @@ This kitchen only currently supports debian based linux distributions and so mod
 
 Update Dependencies:
 
-    $ sudo apt update && sudo apt upgrade -y
-    $ sudo apt install android-sdk-libsparse-utils simg2img -y
+     sudo apt update && sudo apt upgrade -y
+     sudo apt install android-sdk-libsparse-utils simg2img -y
 
 Download The Kitchen:
 
-	$ git clone -b stable https://github.com/XhakaTK/lunar-kitchen.git
-	$ cd lunar-kitchen
+	 git clone -b stable https://github.com/XhakaTK/lunar-kitchen.git
+	 cd lunar-kitchen
 
 How To Use (Terminal):
 
-	$ ./start.sh
+	 ./start.sh
 
 How To Use (GUI - interface grafica com logo):
 
-	$ sudo apt install python3 python3-tk -y
-	$ ./gui.sh
+	 sudo apt install python3 python3-tk -y
+	 ./gui.sh
 
 - The GUI opens a window with the Lunar logo, tabs for Project / Unpack /
   Repack / Misc, current project status and an integrated console where
