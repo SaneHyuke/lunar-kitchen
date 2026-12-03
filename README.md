@@ -16,9 +16,18 @@ Download The Kitchen:
 	$ git clone -b stable https://github.com/XhakaTK/lunar-kitchen.git
 	$ cd lunar-kitchen
 
-How To Use:
+How To Use (Terminal):
 
 	$ ./start.sh
+
+How To Use (GUI - interface grafica com logo):
+
+	$ sudo apt install python3 python3-tk -y
+	$ ./gui.sh
+
+- The GUI opens a window with the Lunar logo, tabs for Project / Unpack /
+  Repack / Misc, current project status and an integrated console where
+  you can answer script prompts directly.
 
 - This will list all of the available options within Lunar Kitchen
 - It is recommended to first Create a New Project
