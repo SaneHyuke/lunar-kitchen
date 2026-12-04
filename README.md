@@ -25,9 +25,14 @@ How To Use (GUI - interface grafica com logo):
 	 sudo apt install python3 python3-tk -y
 	 ./gui.sh
 
-- The GUI opens a window with the Lunar logo, tabs for Project / Unpack /
-  Repack / Misc, current project status and an integrated console where
-  you can answer script prompts directly.
+- The GUI opens a dark dashboard with sidebar navigation for Workspace,
+  Projects, Files, Unpack, Repack, and Tools. Project creation/selection,
+  file import/browsing, image-type detection, and super-image extraction are
+  coordinated by Python without terminal prompts. Other existing image
+  workflows still use their legacy helper scripts and have not yet been ported.
+
+- Image-type detection and the project file browser are inspired by the
+  workflow in [MIO-KITCHEN-SOURCE](https://github.com/ColdWindScholar/MIO-KITCHEN-SOURCE).
 
 - This will list all of the available options within Lunar Kitchen
 - It is recommended to first Create a New Project
