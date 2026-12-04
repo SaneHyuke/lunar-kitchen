@@ -13,7 +13,7 @@ Update Dependencies:
 
 Download The Kitchen:
 
-	 git clone -b stable https://github.com/XhakaTK/lunar-kitchen.git
+	 git clone -b sanehyuke-lunar-kitchen-executable https://github.com/XhakaTK/lunar-kitchen.git
 	 cd lunar-kitchen
 
 ## Run the application
