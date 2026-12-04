@@ -16,14 +16,33 @@ Download The Kitchen:
 	 git clone -b stable https://github.com/XhakaTK/lunar-kitchen.git
 	 cd lunar-kitchen
 
-How To Use (Terminal):
+## Run the application
 
-	 ./start.sh
+The direct executable opens the graphical interface (there is no terminal menu):
 
-How To Use (GUI - interface grafica com logo):
+     sudo apt install python3 python3-tk -y
+     ./lunar-kitchen
 
-	 sudo apt install python3 python3-tk -y
-	 ./gui.sh
+`./gui.sh` remains available as a compatibility launcher. The GUI still uses
+Bash helper scripts and the system image utilities installed above; these
+runtime dependencies are not bundled into the application archive.
+
+## Build a Linux x86_64 distribution
+
+Build the `.tar.gz` archive on a Linux x86_64 machine:
+
+     ./scripts/build_linux_x64.sh
+
+The archive is written to `dist/lunar-kitchen-linux-x64.tar.gz`. Extract it and
+launch the included executable:
+
+     tar -xzf dist/lunar-kitchen-linux-x64.tar.gz
+     cd lunar-kitchen
+     ./lunar-kitchen
+
+The archive includes the GUI, scripts, tools, and assets. Python 3 with
+Tkinter, Bash, and the system utilities required by individual workflows must
+be installed separately.
 
 - The GUI opens a dark dashboard with sidebar navigation for Workspace,
   Projects, Files, Unpack, Repack, and Tools. Project creation/selection,
@@ -34,9 +53,6 @@ How To Use (GUI - interface grafica com logo):
 - Image-type detection and the project file browser are inspired by the
   workflow in [MIO-KITCHEN-SOURCE](https://github.com/ColdWindScholar/MIO-KITCHEN-SOURCE).
 
-- This will list all of the available options within Lunar Kitchen
-- It is recommended to first Create a New Project
-- Then Unpack any images
-- Edit the data
-- Then Repack those image
+Recommended workflow: create or select a project, unpack an image, edit its
+contents, and repack the image.
 

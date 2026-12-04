@@ -2,9 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Lunar Kitchen - Interface Grafica (GUI)
-Versao grafica do start.sh com logo, tema escuro e console integrado.
-Uso:  ./gui.sh   ou   python3 gui.py
-Requisitos: python3-tk (sudo apt install python3-tk), PIL opcional p/ icone.
+Inicie com ./lunar-kitchen. Requer python3-tk; PIL e opcional para o icone.
 """
 import os
 import sys
