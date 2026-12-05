@@ -20,11 +20,70 @@ from config import config
 import theme as theme_manager
 from i18n import t, get_lang, set_lang
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+IS_WINDOWS = os.name == "nt"
+
+
+def _bundle_root():
+    """Diretorio da aplicacao (funciona tambem quando empacotado)."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+ROOT = _bundle_root()
 ASSETS = os.path.join(ROOT, "tools", "assets")
 LOGO = os.path.join(ASSETS, "lunar_logo.png")
-PROJECT_FILE = os.path.join(ROOT, "tools", "project")
-PROJECTS_DIR = os.path.join(ROOT, "Projects")
+
+
+def _default_data_root():
+    """Diretorio gravavel para projetos e selecao do projeto atual.
+
+    Em pacotes portateis fica ao lado da aplicacao. Em instalacoes do sistema
+    (ex.: /opt via .deb) usa XDG_DATA_HOME para nao exigir root.
+    """
+    override = os.environ.get("LUNAR_KITCHEN_HOME")
+    if override:
+        return os.path.abspath(os.path.expanduser(override))
+    if os.access(ROOT, os.W_OK):
+        return ROOT
+    share = os.environ.get("XDG_DATA_HOME") or os.path.join(
+        os.path.expanduser("~"), ".local", "share"
+    )
+    return os.path.join(share, "lunar-kitchen")
+
+
+DATA_ROOT = _default_data_root()
+PROJECT_FILE = os.path.join(DATA_ROOT, "tools", "project")
+PROJECTS_DIR = os.path.join(DATA_ROOT, "Projects")
+
+
+def prepare_data_root():
+    """Cria a area do usuario e conecta ferramentas/scripts somente leitura."""
+    try:
+        os.makedirs(PROJECTS_DIR, exist_ok=True)
+        tools_dir = os.path.join(DATA_ROOT, "tools")
+        os.makedirs(tools_dir, exist_ok=True)
+        if not os.path.exists(PROJECT_FILE):
+            open(PROJECT_FILE, "a").close()
+
+        if os.path.abspath(DATA_ROOT) == os.path.abspath(ROOT) or IS_WINDOWS:
+            return
+
+        scripts_link = os.path.join(DATA_ROOT, "scripts")
+        if not os.path.lexists(scripts_link):
+            os.symlink(os.path.join(ROOT, "scripts"), scripts_link)
+
+        source_tools = os.path.join(ROOT, "tools")
+        if os.path.isdir(source_tools):
+            for entry in os.listdir(source_tools):
+                if entry == "project":
+                    continue
+                target = os.path.join(tools_dir, entry)
+                if not os.path.lexists(target):
+                    os.symlink(os.path.join(source_tools, entry), target)
+    except OSError:
+        # A interface ainda abre; erros de escrita aparecem nas operações.
+        pass
 
 # ----------------------------- Theme -----------------------------
 _PALETTE = theme_manager.get_theme()
@@ -86,6 +145,7 @@ def read_project():
 class LunarGUI(tk.Tk):
     def __init__(self):
         super().__init__()
+        prepare_data_root()
         self.title(t("app_title"))
         self.geometry("1360x860")
         self.minsize(1000, 650)
@@ -1594,6 +1654,11 @@ class LunarGUI(tk.Tk):
         if self.operation_running:
             self.write(t("task_running"), "err")
             return
+        if IS_WINDOWS:
+            messagebox.showinfo(
+                t("linux_only_title"), t("linux_only_message"), parent=self
+            )
+            return
         if script == "new_project.sh":
             self._create_project_dialog()
             return
@@ -1620,6 +1685,11 @@ class LunarGUI(tk.Tk):
         t.start()
 
     def _unpack_super_dialog(self):
+        if IS_WINDOWS:
+            messagebox.showinfo(
+                t("linux_only_title"), t("linux_only_message"), parent=self
+            )
+            return
         project = read_project()
         if project == "None":
             messagebox.showerror(t("unpack_super_title"), t("select_project_first_unpack"), parent=self)
@@ -1677,7 +1747,7 @@ class LunarGUI(tk.Tk):
         env["COLUMNS"] = "90"         # prompts/read do bash usam este valor
         try:
             proc = subprocess.Popen(
-                ["bash", "-T", path], cwd=ROOT, env=env,
+                ["bash", "-T", path], cwd=DATA_ROOT, env=env,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 bufsize=1, universal_newlines=True)
@@ -1747,7 +1817,7 @@ class LunarGUI(tk.Tk):
 
 
 def main():
-    if not os.path.exists(LOGO):
+    if not os.path.exists(LOGO) and not getattr(sys, "frozen", False):
         # tenta gerar o logo automaticamente se PIL estiver disponivel
         gen = os.path.join(ROOT, "scripts", "make_logo.py")
         if os.path.exists(gen):

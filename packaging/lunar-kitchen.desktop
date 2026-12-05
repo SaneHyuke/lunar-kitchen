@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Lunar Kitchen
+GenericName=Android ROM Workbench
+Comment=Manage Android ROM projects and partition images
+Exec=lunar-kitchen
+TryExec=lunar-kitchen
+Icon=lunar-kitchen
+Terminal=false
+Categories=Development;Utility;
+Keywords=Android;ROM;EROFS;EXT4;F2FS;Image;Partition;
+StartupNotify=true

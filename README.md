@@ -48,7 +48,96 @@ cd lunar-kitchen
 ```
 
 O executável abre a interface gráfica. `./gui.sh` também está disponível como
-launcher compatível.
+launcher compatível. Os launchers resolvem symlinks, então funcionam também
+quando chamados por `/usr/bin/lunar-kitchen`.
+
+## Pacotes por plataforma
+
+As releases publicadas no GitHub incluem artefatos prontos para cada plataforma.
+Para gerar localmente, veja [Criar uma distribuição](#criar-uma-distribuição).
+
+### Linux — tar.gz
+
+```bash
+tar -xzf lunar-kitchen-linux-x64.tar.gz
+cd lunar-kitchen
+./lunar-kitchen
+```
+
+Requer `python3` e `python3-tk` (veja [Requisitos](#requisitos)). O pacote inclui
+os scripts e as ferramentas em `tools/`.
+
+### Linux — binário nativo
+
+Compilado com PyInstaller (modo onedir). Extraia e execute:
+
+```bash
+tar -xzf lunar-kitchen-linux-x64-binary.tar.gz
+cd lunar-kitchen
+./lunar-kitchen
+```
+
+As ferramentas e scripts ficam ao lado do binário; não é necessário ter o
+código-fonte.
+
+### Debian/Ubuntu — .deb
+
+```bash
+sudo apt install ./lunar-kitchen_<versao>_all.deb
+lunar-kitchen
+```
+
+O pacote instala em `/opt/lunar-kitchen`, cria o atalho `lunar-kitchen`,
+o ícone e a entrada de menu. Depende de `python3`, `python3-tk` e `bash`;
+recomenda `erofs-utils`, `e2fsprogs`, `f2fs-tools`,
+`android-sdk-libsparse-utils`, `simg2img` e `lz4`.
+
+### Windows — .zip
+
+Extraia `lunar-kitchen-windows-x64.zip` e execute `LunarKitchen.exe`.
+
+A interface de projetos, arquivos e configurações funciona no Windows. Os
+fluxos que dependem de ferramentas Linux (unpack, repack, mount, scripts Bash e
+`mkfs.*`) mostram uma mensagem explicando que estão disponíveis apenas no Linux.
+O executável não é assinado; o SmartScreen pode pedir confirmação.
+
+### Android — Termux (tar.gz)
+
+Requer o app **Termux** e uma sessão gráfica com **Termux:X11**:
+
+```bash
+tar -xzf lunar-kitchen-android-termux.tar.gz
+cd lunar-kitchen
+bash install-termux.sh
+./lunar-kitchen
+```
+
+O instalador instala `python`, `python-tkinter`, `bash` e `coreutils`. Como os
+binários de unpack/repack são x86_64, esses fluxos não rodam em aparelhos ARM;
+o gerenciamento de projetos e arquivos funciona. Para o fluxo completo de ROM,
+use a versão Linux.
+
+## Releases automáticos
+
+Os workflows ficam em `.github/workflows/`:
+
+- `ci.yml` roda testes no Linux, smoke test no Windows e valida os pacotes
+  (tar.gz, binário PyInstaller, `.deb` e Termux) em cada push/PR.
+- `release.yml` é disparado por tags `v*` (ou manualmente) e publica no GitHub
+  Releases:
+  - `lunar-kitchen-linux-x64.tar.gz`
+  - `lunar-kitchen-linux-x64-binary.tar.gz`
+  - `lunar-kitchen_<versao>_all.deb`
+  - `lunar-kitchen-windows-x64.zip`
+  - `lunar-kitchen-android-termux.tar.gz`
+  - `SHA256SUMS`
+
+Para publicar uma versão:
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
 
 ## Recursos disponíveis
 
@@ -95,22 +184,77 @@ ferramentas instaladas.
 3. Use **Unpack**, **Repack** ou **Tools** para iniciar uma operação disponível.
 4. Acompanhe a saída no console inferior da janela.
 
-## Criar uma distribuição Linux x86_64
+## Criar uma distribuição
 
-Em uma máquina Linux x86_64, execute:
+### Linux x86_64 (tar.gz)
 
 ```bash
 ./scripts/build_linux_x64.sh
 ```
 
-O arquivo `dist/lunar-kitchen-linux-x64.tar.gz` contém a interface, os scripts,
-as ferramentas incluídas e os recursos visuais. Python 3 com Tkinter, Bash e as
-dependências de sistema necessárias aos fluxos escolhidos continuam sendo
-instalados separadamente.
+Gera `dist/lunar-kitchen-linux-x64.tar.gz` com a interface, todos os módulos
+Python, os scripts e as ferramentas incluídas. O script usa o manifesto
+compartilhado `scripts/lib_bundle.sh` e valida o conteúdo antes de empacotar.
+
+### Binário Linux nativo
+
+```bash
+python3 -m pip install pyinstaller
+./scripts/build_linux_binary.sh
+```
+
+Gera `dist/lunar-kitchen-linux-x64-binary.tar.gz` com o binário PyInstaller
+(onedir) e as pastas `tools/`, `scripts/` e `Projects/` ao lado dele.
+
+### Debian/Ubuntu (.deb)
+
+```bash
+sudo apt install dpkg-dev
+./scripts/build_deb.sh 1.2.3
+```
+
+Gera `dist/lunar-kitchen_1.2.3_all.deb`.
+
+### Android/Termux
+
+```bash
+./scripts/build_android_termux.sh
+```
+
+Gera `dist/lunar-kitchen-android-termux.tar.gz` com o instalador do Termux.
+
+### Windows
+
+Em um Windows com Python 3.12:
+
+```powershell
+pwsh -File scripts/build_windows.ps1
+```
+
+Gera `dist/lunar-kitchen-windows-x64.zip` contendo `LunarKitchen.exe`.
+
+### Tudo de uma vez (Linux)
+
+```bash
+./scripts/build_all.sh 1.2.3
+```
+
+Gera tar.gz, `.deb`, pacote Termux e, se o PyInstaller estiver instalado, o
+binário nativo. O pacote Windows precisa ser gerado em um runner Windows.
+
+Python 3 com Tkinter, Bash e as dependências de sistema necessárias aos fluxos
+escolhidos continuam sendo instalados separadamente.
 
 As preferências ficam em `~/.config/lunar-kitchen/config.json` (ou no diretório
 definido por `XDG_CONFIG_HOME`), e o cache de análise em
 `~/.cache/lunar-kitchen` (ou `XDG_CACHE_HOME`).
+
+Os projetos ficam em `Projects/` ao lado da aplicação quando essa pasta é
+gravável (pacotes portáteis). Em instalações do sistema, como o `.deb` em
+`/opt/lunar-kitchen`, eles vão para `~/.local/share/lunar-kitchen/Projects`
+(ou `XDG_DATA_HOME`). Defina `LUNAR_KITCHEN_HOME` para escolher outro diretório
+de dados. Os scripts legados são executados a partir desse diretório de dados,
+com links para as ferramentas instaladas.
 
 ## Limitações e melhorias futuras
 

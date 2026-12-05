@@ -1,0 +1,17 @@
+Package: lunar-kitchen
+Version: @VERSION@
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: SaneHyuke <sanehyuke@users.noreply.github.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: python3 (>= 3.8), python3-tk, bash
+Recommends: erofs-utils, e2fsprogs, f2fs-tools, android-sdk-libsparse-utils, simg2img, lz4
+Homepage: https://github.com/SaneHyuke/lunar-kitchen
+Description: workbench for Android ROM and partition image workflows
+ Lunar Kitchen organizes Android ROM projects and provides helpers to
+ unpack, repack, mount and build partition images (EROFS, EXT4, F2FS).
+ .
+ The graphical interface is written in Python/Tkinter. Some workflows
+ require Linux system tools such as lpunpack, mkfs.erofs, mkfs.ext4,
+ mkfs.f2fs, sload.f2fs and lz4.

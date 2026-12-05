@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# Resolve symlinks (ex.: /usr/bin/lunar-kitchen -> /opt/lunar-kitchen/lunar-kitchen).
+SOURCE="${BASH_SOURCE[0]}"
+if command -v readlink >/dev/null 2>&1; then
+    RESOLVED="$(readlink -f "$SOURCE" 2>/dev/null || true)"
+    if [[ -n "$RESOLVED" ]]; then
+        SOURCE="$RESOLVED"
+    fi
+fi
+ROOT="$(cd -- "$(dirname -- "$SOURCE")" && pwd)"
 
 if [[ ! -e "$ROOT/tools/checker" ]]; then
     echo "[Error] Lunar Kitchen application files are missing." >&2

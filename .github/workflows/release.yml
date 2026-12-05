@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versao (sem o prefixo v)"
+        required: true
+        default: "0.0.0"
+
+permissions:
+  contents: write
+
+env:
+  RAW_VERSION: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version || github.ref_name }}
+
+jobs:
+  linux:
+    name: Linux / Debian / Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk
+
+      - name: Create virtualenv
+        run: |
+          python3 -m venv .venv --system-site-packages
+          .venv/bin/python -m pip install --upgrade pip pillow pyinstaller
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Tkinter
+        run: python -c "import tkinter; print('tkinter ok')"
+
+      - name: Normalize version
+        run: |
+          VERSION="${RAW_VERSION#v}"
+          if [ -z "$VERSION" ]; then VERSION="0.0.0"; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Build Linux tarball
+        run: ./scripts/build_linux_x64.sh
+
+      - name: Build Linux native binary
+        run: ./scripts/build_linux_binary.sh
+
+      - name: Build Debian package
+        run: ./scripts/build_deb.sh "$VERSION"
+
+      - name: Build Android/Termux bundle
+        run: ./scripts/build_android_termux.sh
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: |
+            dist/lunar-kitchen-linux-x64.tar.gz
+            dist/lunar-kitchen-linux-x64-binary.tar.gz
+            dist/*.deb
+            dist/lunar-kitchen-android-termux.tar.gz
+          if-no-files-found: error
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build Windows package
+        shell: pwsh
+        run: ./scripts/build_windows.ps1
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: dist/lunar-kitchen-windows-x64.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Normalize version
+        run: |
+          VERSION="${RAW_VERSION#v}"
+          if [ -z "$VERSION" ]; then VERSION="0.0.0"; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Generate checksums
+        run: |
+          cd release
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Lunar Kitchen v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release/*

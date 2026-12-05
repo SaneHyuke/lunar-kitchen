@@ -246,6 +246,10 @@ def main():
     logo = canvas.resize((BASE, BASE), Image.LANCZOS)
     logo.save(ASSETS / "lunar_logo.png")
     logo.resize((64, 64), Image.LANCZOS).save(ASSETS / "lunar_logo_64.png")
+    logo.save(
+        ASSETS / "lunar_logo.ico",
+        sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+    )
 
     print(f"logo gerado: {ASSETS / 'lunar_logo.png'}")
 

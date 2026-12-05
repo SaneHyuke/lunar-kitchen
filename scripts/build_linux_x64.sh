@@ -2,6 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/lib_bundle.sh
+source "$ROOT/scripts/lib_bundle.sh"
 
 if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
     echo "Build this distribution on Linux x86_64." >&2
@@ -22,20 +24,7 @@ OUTPUT="$OUTPUT_DIR/$(basename -- "$OUTPUT")"
 STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT
 BUNDLE="$STAGING/lunar-kitchen"
-mkdir -p "$BUNDLE/Projects"
 
-cp -a \
-    "$ROOT/lunar-kitchen" \
-    "$ROOT/gui.sh" \
-    "$ROOT/gui.py" \
-    "$ROOT/kitchen.py" \
-    "$ROOT/config.py" \
-    "$ROOT/cache.py" \
-    "$ROOT/theme.py" \
-    "$ROOT/README.md" \
-    "$ROOT/scripts" \
-    "$ROOT/tools" \
-    "$BUNDLE/"
-
-tar -czf "$OUTPUT" -C "$STAGING" lunar-kitchen
-printf 'Created %s\n' "$OUTPUT"
+copy_app_payload "$BUNDLE"
+verify_app_payload "$BUNDLE"
+make_tarball "$STAGING" lunar-kitchen "$OUTPUT"

@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk
+
+      - name: Create virtualenv
+        run: |
+          python3 -m venv .venv --system-site-packages
+          .venv/bin/python -m pip install --upgrade pip pillow
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Tkinter
+        run: python -c "import tkinter; print('tkinter ok')"
+
+      - name: Compile sources
+        run: |
+          python -m compileall -q \
+            gui.py kitchen.py config.py cache.py theme.py i18n.py filesystems.py \
+            scripts/make_logo.py
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Generate logo (smoke test)
+        run: python scripts/make_logo.py
+
+  windows-smoke:
+    name: Smoke (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip pillow
+
+      - name: Compile sources
+        run: |
+          python -m compileall -q gui.py kitchen.py config.py cache.py theme.py i18n.py filesystems.py
+
+      - name: Import smoke test
+        run: python -c "import tkinter, gui, i18n, filesystems; print('imports ok')"
+
+  packaging:
+    name: Packaging smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk
+
+      - name: Create virtualenv
+        run: |
+          python3 -m venv .venv --system-site-packages
+          .venv/bin/python -m pip install --upgrade pip pillow pyinstaller
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Tkinter
+        run: python -c "import tkinter; print('tkinter ok')"
+
+      - name: Build Linux tarball
+        run: ./scripts/build_linux_x64.sh
+
+      - name: Build Debian package
+        run: ./scripts/build_deb.sh 0.0.0-ci
+
+      - name: Build Android/Termux bundle
+        run: ./scripts/build_android_termux.sh
+
+      - name: Validate Linux tarball
+        run: |
+          tar -tzf dist/lunar-kitchen-linux-x64.tar.gz > /tmp/linux-list.txt
+          for file in gui.py kitchen.py config.py cache.py theme.py i18n.py filesystems.py lunar-kitchen; do
+            grep -qx "lunar-kitchen/$file" /tmp/linux-list.txt
+          done
+
+      - name: Validate Debian package
+        run: dpkg-deb --info dist/lunar-kitchen_0.0.0-ci_all.deb
+
+      - name: Validate Android bundle
+        run: |
+          tar -tzf dist/lunar-kitchen-android-termux.tar.gz | grep -q 'lunar-kitchen/install-termux.sh'
+          tar -tzf dist/lunar-kitchen-android-termux.tar.gz | grep -q 'lunar-kitchen/README-ANDROID.txt'
+
+      - name: Build Linux native binary
+        run: ./scripts/build_linux_binary.sh
+
+      - name: Validate Linux native binary
+        run: tar -tzf dist/lunar-kitchen-linux-x64-binary.tar.gz | grep -q 'lunar-kitchen/tools/checker'
+
+      - name: Upload packaging artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaging-smoke
+          path: dist/*
+          if-no-files-found: error
