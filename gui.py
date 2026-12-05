@@ -17,6 +17,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk, font as tkfont
 import kitchen
 from config import config
 import theme as theme_manager
+from i18n import t, get_lang, set_lang
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(ROOT, "tools", "assets")
@@ -38,34 +39,38 @@ C_OK       = _PALETTE["ok"]
 C_WARN     = _PALETTE["warn"]
 C_ERR      = _PALETTE["error"]
 
-SECTIONS = [
-    ("PROJETO", "#7c6cf0", [
-        ("New Project",        "new_project.sh",      False),
-        ("Select Project",     "select_project.sh",   False),
-        ("Delete Projects",    "cleanup.sh",          True),
-    ]),
-    ("DESPACOTAR (UNPACK)", "#38bdf8", [
-        ("Unpack super.img",   "unpack_super.sh",     True),
-        ("Unpack AOSP ROM",    "unpack_AOSP_ROM.sh",  True),
-        ("Unpack prism.img",   "unpack_prism.sh",     True),
-        ("Unpack optics.img",  "unpack_optics.sh",    True),
-        ("Unpack boot.img",    "unpack_boot.sh",      True),
-        ("Unpack vendor.img",  "unpack_vendor.sh",    True),
-    ]),
-    ("REPACOTAR (REPACK)", "#fbbf24", [
-        ("Repack super.img",   "repack_super.sh",     True),
-        ("Repack AOSP ROM",    "repack_AOSP_ROM.sh",  True),
-        ("Repack boot.img",    "repack_boot.sh",      True),
-        ("Package ROM",        "package_rom.sh",      True),
-    ]),
-    ("MISC", "#f472b6", [
-        ("Mount partitions",   "mount.sh",            True),
-        ("Un-Mount partitions","unmount.sh",          True),
-        ("Resize partitions",  "resize_partition.sh", True),
-        ("Disable vbmeta",     "disable_vbmeta.sh",   True),
-        ("Debloater Tool",     "debloat_tool.sh",     True),
-    ]),
-]
+def get_sections():
+    return [
+        (t("section_project"), "#7c6cf0", [
+            (t("new_project_btn"),    "new_project.sh",      False),
+            (t("select_project_btn"), "select_project.sh",   False),
+            (t("delete_project_btn"), "cleanup.sh",          True),
+        ]),
+        (t("section_unpack"), "#38bdf8", [
+            ("Unpack super.img",   "unpack_super.sh",     True),
+            ("Unpack AOSP ROM",    "unpack_AOSP_ROM.sh",  True),
+            ("Unpack prism.img",   "unpack_prism.sh",     True),
+            ("Unpack optics.img",  "unpack_optics.sh",    True),
+            ("Unpack boot.img",    "unpack_boot.sh",      True),
+            ("Unpack vendor.img",  "unpack_vendor.sh",    True),
+        ]),
+        (t("section_repack"), "#fbbf24", [
+            ("Repack super.img",   "repack_super.sh",     True),
+            ("Repack AOSP ROM",    "repack_AOSP_ROM.sh",  True),
+            ("Repack boot.img",    "repack_boot.sh",      True),
+            ("Package ROM",        "package_rom.sh",      True),
+        ]),
+        (t("section_misc"), "#f472b6", [
+            ("Mount partitions",    "mount.sh",            True),
+            ("Un-Mount partitions", "unmount.sh",          True),
+            ("Resize partitions",   "resize_partition.sh", True),
+            ("Disable vbmeta",      "disable_vbmeta.sh",   True),
+            ("Debloater Tool",      "debloat_tool.sh",     True),
+        ]),
+    ]
+
+# Backward-compatible name used by some code paths
+SECTIONS = get_sections()
 
 
 def read_project():
@@ -80,7 +85,7 @@ def read_project():
 class LunarGUI(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Lunar Kitchen")
+        self.title(t("app_title"))
         self.geometry("1360x860")
         self.minsize(1000, 650)
         self.configure(bg=C_BG)
@@ -146,16 +151,38 @@ class LunarGUI(tk.Tk):
 
     def _update_theme_button(self):
         if hasattr(self, "theme_btn"):
-            label = "☀ Light theme" if config.get("theme") == "dark" else "☾ Dark theme"
+            label = t("light_theme") if config.get("theme") == "dark" else t("dark_theme")
             self.theme_btn.configure(text=label)
 
     def _toggle_theme(self):
         try:
             theme_manager.toggle_theme()
         except OSError as exc:
-            messagebox.showerror("Theme", str(exc), parent=self)
+            messagebox.showerror(t("settings_title"), str(exc), parent=self)
             return
         self._apply_theme()
+        self._refresh_texts()
+
+    def _refresh_texts(self):
+        self.title(t("app_title"))
+        if hasattr(self, "subtitle_lbl"):
+            self.subtitle_lbl.configure(text=t("app_subtitle"))
+        if hasattr(self, "settings_btn"):
+            self.settings_btn.configure(text=t("settings"))
+        if hasattr(self, "_nav_items"):
+            for icon, key, label_key in self._nav_items:
+                btn = getattr(self, f"nav_{key}", None)
+                if btn is not None:
+                    btn.configure(text=f"{icon}\n{t(label_key)}")
+        self._update_theme_button()
+        # refresh visible section to re-render translated labels
+        if hasattr(self, "active_section"):
+            self._show_section(self.active_section)
+        # refresh console labels
+        if hasattr(self, "output_count_lbl"):
+            self.output_count_lbl.configure(text=f"{getattr(self,'output_count',0)} {t('entries')}")
+        if hasattr(self, "stop_btn"):
+            self.stop_btn.configure(text=t("stop"))
 
     def _apply_theme(self):
         global C_BG, C_PANEL, C_CARD, C_HOVER, C_ACCENT, C_ACCENT2
@@ -207,77 +234,94 @@ class LunarGUI(tk.Tk):
         self._update_theme_button()
 
     def _open_settings(self):
+        if not self._require_idle():
+            return
         dialog = tk.Toplevel(self)
-        dialog.title("Settings")
+        dialog.title(t("settings_title"))
         dialog.configure(bg=C_BG)
         dialog.transient(self)
         dialog.grab_set()
-        tk.Label(
-            dialog, text="User settings", font=self.f_sec, fg=C_TEXT, bg=C_BG,
-        ).pack(anchor="w", padx=16, pady=(16, 10))
-        form = tk.Frame(dialog, bg=C_BG)
-        form.pack(fill="x", padx=16)
+        dialog.resizable(False, False)
 
+        form = tk.Frame(dialog, bg=C_BG, padx=16, pady=16)
+        form.pack(fill="both", expand=True)
         theme_var = tk.StringVar(value=config.get("theme"))
+        lang_labels = {"pt": "Português (BR)", "en": "English", "es": "Español"}
+        lang_reverse = {v: k for k, v in lang_labels.items()}
+        current_lang = get_lang()
+        lang_var = tk.StringVar(value=lang_labels.get(current_lang, "Português (BR)"))
         cache_var = tk.BooleanVar(value=config.get("cache_enabled"))
         ttl_var = tk.StringVar(value=str(config.get("cache_ttl_hours")))
-        tk.Label(form, text="Theme", fg=C_TEXT, bg=C_BG, font=self.f_sub).grid(
+
+        tk.Label(form, text=t("theme"), fg=C_TEXT, bg=C_BG, font=self.f_sub).grid(
             row=0, column=0, sticky="w", pady=6,
         )
         ttk.Combobox(
             form, textvariable=theme_var, values=("dark", "light"),
             state="readonly", width=18,
         ).grid(row=0, column=1, sticky="e", pady=6)
+
+        tk.Label(form, text=t("language"), fg=C_TEXT, bg=C_BG, font=self.f_sub).grid(
+            row=1, column=0, sticky="w", pady=6,
+        )
+        ttk.Combobox(
+            form, textvariable=lang_var, values=list(lang_labels.values()),
+            state="readonly", width=18,
+        ).grid(row=1, column=1, sticky="e", pady=6)
+
         tk.Checkbutton(
-            form, text="Enable image analysis cache", variable=cache_var,
+            form, text=t("enable_cache"), variable=cache_var,
             bg=C_BG, fg=C_TEXT, activebackground=C_BG, activeforeground=C_TEXT,
             selectcolor=C_CARD, font=self.f_sub,
-        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=6)
+        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=6)
         tk.Label(
-            form, text="Cache retention (hours)", fg=C_TEXT, bg=C_BG, font=self.f_sub,
-        ).grid(row=2, column=0, sticky="w", pady=6)
+            form, text=t("cache_hours"), fg=C_TEXT, bg=C_BG, font=self.f_sub,
+        ).grid(row=3, column=0, sticky="w", pady=6)
         tk.Spinbox(
             form, textvariable=ttl_var, from_=1, to=720, width=8,
             bg=C_CARD, fg=C_TEXT, insertbackground=C_TEXT, relief="flat",
-        ).grid(row=2, column=1, sticky="e", pady=6)
+        ).grid(row=3, column=1, sticky="e", pady=6)
         form.grid_columnconfigure(0, weight=1)
 
         def clear_cache():
             try:
                 kitchen.analysis_cache.clear()
             except OSError as exc:
-                messagebox.showerror("Cache", str(exc), parent=dialog)
+                messagebox.showerror(t("clear_cache"), str(exc), parent=dialog)
                 return
-            self.write("[cache] Image analysis cache cleared.\n", "info")
+            self.write(t("cache_cleared"), "info")
 
         buttons = tk.Frame(dialog, bg=C_BG)
         buttons.pack(fill="x", padx=16, pady=16)
         tk.Button(
-            buttons, text="Clear cache", command=clear_cache, bg=C_CARD,
+            buttons, text=t("clear_cache"), command=clear_cache, bg=C_CARD,
             fg=C_TEXT, relief="flat", font=self.f_btn, padx=10, pady=7,
         ).pack(side="left")
 
         def save():
             try:
                 ttl = int(ttl_var.get())
+                selected_lang = lang_reverse.get(lang_var.get(), "pt")
                 config.update({
                     "theme": theme_var.get(),
+                    "language": selected_lang,
                     "cache_enabled": cache_var.get(),
                     "cache_ttl_hours": ttl,
                 })
             except (TypeError, ValueError, OSError) as exc:
-                messagebox.showerror("Settings", str(exc), parent=dialog)
+                messagebox.showerror(t("settings_title"), str(exc), parent=dialog)
                 return
             self._apply_theme()
+            self._refresh_texts()
             dialog.destroy()
-            self.write("[settings] Preferences saved.\n", "ok")
+            self.write(t("prefs_saved"), "ok")
 
         tk.Button(
-            buttons, text="Save", command=save, bg=C_ACCENT, fg=C_TEXT,
+            buttons, text=t("save"), command=save, bg=C_ACCENT, fg=C_TEXT,
             relief="flat", font=self.f_btn, padx=14, pady=7,
         ).pack(side="right")
         tk.Button(
-            buttons, text="Cancel", command=dialog.destroy, bg=C_CARD,
+            buttons, text=t("cancel"), command=dialog.destroy, bg=C_CARD,
             fg=C_TEXT, relief="flat", font=self.f_btn, padx=14, pady=7,
         ).pack(side="right", padx=(0, 8))
         dialog.wait_visibility()
@@ -299,15 +343,17 @@ class LunarGUI(tk.Tk):
         else:
             tk.Label(identity, text="◈", font=("DejaVu Sans", 23),
                      fg=C_ACCENT, bg=C_PANEL).pack(side="left")
-        tk.Label(identity, text="LUNAR KITCHEN", font=self.f_title,
-                 fg=C_TEXT, bg=C_PANEL).pack(side="left", padx=(10, 0))
+        self.brand_lbl = tk.Label(identity, text="LUNAR KITCHEN", font=self.f_title,
+                 fg=C_TEXT, bg=C_PANEL)
+        self.brand_lbl.pack(side="left", padx=(10, 0))
 
-        tk.Label(head, text="Android ROM Kitchen", font=self.f_sub,
-                 fg=C_SUBTEXT, bg=C_PANEL).pack(side="left", padx=24)
+        self.subtitle_lbl = tk.Label(head, text=t("app_subtitle"), font=self.f_sub,
+                 fg=C_SUBTEXT, bg=C_PANEL)
+        self.subtitle_lbl.pack(side="left", padx=24)
         right = tk.Frame(head, bg=C_PANEL)
         right.pack(side="right", padx=16)
         self.settings_btn = tk.Button(
-            right, text="⚙ Settings", command=self._open_settings,
+            right, text=t("settings"), command=self._open_settings,
             bg=C_CARD, fg=C_TEXT, activebackground=C_HOVER,
             relief="flat", font=self.f_btn, padx=10, pady=7, cursor="hand2",
         )
@@ -335,17 +381,17 @@ class LunarGUI(tk.Tk):
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
-        nav_items = [
-            ("⌂", "workspace", "Workspace"),
-            ("▰", "project", "Projects"),
-            ("▤", "files", "Files"),
-            ("▱", "unpack", "Unpack"),
-            ("◆", "repack", "Repack"),
-            ("▦", "misc", "Tools"),
+        self._nav_items = [
+            ("⌂", "workspace", "nav_workspace"),
+            ("▰", "project", "nav_project"),
+            ("▤", "files", "nav_files"),
+            ("▱", "unpack", "nav_unpack"),
+            ("◆", "repack", "nav_repack"),
+            ("▦", "misc", "nav_tools"),
         ]
-        for icon, key, label in nav_items:
+        for icon, key, label_key in self._nav_items:
             button = tk.Button(
-                self.sidebar, text=f"{icon}\n{label}", command=lambda k=key: self._show_section(k),
+                self.sidebar, text=f"{icon}\n{t(label_key)}", command=lambda k=key: self._show_section(k),
                 bg=C_BG, fg=C_SUBTEXT, activebackground=C_CARD, activeforeground=C_TEXT,
                 relief="flat", font=self.f_sub, width=8, height=3,
                 cursor="hand2", bd=0,
@@ -377,26 +423,24 @@ class LunarGUI(tk.Tk):
         if section == "workspace":
             self._build_workspace()
         elif section == "project":
-            self._page_heading(self.content, "Projects", "Create, select, or clean up kitchen projects.")
+            self._page_heading(self.content, t("projects_title"), t("projects_sub"))
             self._build_project_manager()
         elif section == "files":
-            self._page_heading(self.content, "Project files", "Browse and import files into Input, Build, or Output.")
+            self._page_heading(self.content, t("files_title"), t("files_sub"))
             self._build_file_browser()
         else:
             titles = {
-                "unpack": ("Unpack", "Extract Android images and ROM packages."),
-                "repack": ("Repack", "Rebuild images and package your ROM."),
-                "misc": ("Tools", "Utilities for mounted and extracted partitions."),
+                "unpack": (t("unpack_title"), t("unpack_sub")),
+                "repack": (t("repack_title"), t("repack_sub")),
+                "misc": (t("tools_title"), t("tools_sub")),
             }
             title, subtitle = titles[section]
             self._page_heading(self.content, title, subtitle)
-            section_data = next(
-                (item for item in SECTIONS if
-                 ("unpack" if item[0].startswith("DESPACOTAR") else
-                  "repack" if item[0].startswith("REPACOTAR") else "misc") == section),
-                None,
-            )
-            if section_data:
+            sections = get_sections()
+            section_map = {"unpack": 1, "repack": 2, "misc": 3}
+            idx = section_map.get(section)
+            if idx is not None:
+                section_data = sections[idx]
                 self._build_action_grid(self.content, section_data[1], section_data[2])
         self._refresh_inspector()
 
@@ -406,9 +450,9 @@ class LunarGUI(tk.Tk):
         primary = tk.Frame(controls, bg=C_BG)
         primary.pack(fill="x")
         for label, callback, color in (
-            ("＋  New project", self._create_project_dialog, C_ACCENT),
-            ("✓  Select project", self._select_project_from_tree, "#4c9bba"),
-            ("−  Delete project", self._delete_project_from_tree, C_ERR),
+            (t("new_project"), self._create_project_dialog, C_ACCENT),
+            (t("select_project"), self._select_project_from_tree, "#4c9bba"),
+            (t("delete_project"), self._delete_project_from_tree, C_ERR),
         ):
             tk.Button(
                 primary, text=label, command=callback,
@@ -419,10 +463,10 @@ class LunarGUI(tk.Tk):
         secondary = tk.Frame(controls, bg=C_BG)
         secondary.pack(fill="x", pady=(6, 0))
         for label, callback in (
-            ("★  Favorite", self._toggle_project_favorite),
-            ("✎  Notes", self._edit_project_notes),
-            ("Export project", self._export_project_dialog),
-            ("Import project", self._import_project_dialog),
+            (t("favorite"), self._toggle_project_favorite),
+            (t("notes"), self._edit_project_notes),
+            (t("export_project"), self._export_project_dialog),
+            (t("import_project"), self._import_project_dialog),
         ):
             tk.Button(
                 secondary, text=label, command=callback,
@@ -437,11 +481,11 @@ class LunarGUI(tk.Tk):
             container, columns=("selected", "favorite", "recent", "folders"), show="tree headings",
             style="Kitchen.Treeview", selectmode="browse",
         )
-        self.project_tree.heading("#0", text="PROJECT")
-        self.project_tree.heading("selected", text="STATUS")
-        self.project_tree.heading("favorite", text="FAVORITE")
-        self.project_tree.heading("recent", text="RECENT")
-        self.project_tree.heading("folders", text="WORKSPACE FOLDERS")
+        self.project_tree.heading("#0", text=t("project_col"))
+        self.project_tree.heading("selected", text=t("status_col"))
+        self.project_tree.heading("favorite", text=t("favorite_col"))
+        self.project_tree.heading("recent", text=t("recent_col"))
+        self.project_tree.heading("folders", text=t("folders_col"))
         self.project_tree.column("#0", width=220, anchor="w")
         self.project_tree.column("selected", width=130, anchor="w")
         self.project_tree.column("favorite", width=90, anchor="center")
@@ -473,7 +517,7 @@ class LunarGUI(tk.Tk):
             self.project_tree.insert(
                 "", "end", iid=name,
                 values=(
-                    "✓  Current" if name == selected else "",
+                    t("current") if name == selected else "",
                     "★" if name in favorites else "",
                     recent_order.get(name, ""),
                     "  ·  ".join(folder_names),
@@ -490,7 +534,7 @@ class LunarGUI(tk.Tk):
     def _create_project_dialog(self):
         if not self._require_idle():
             return
-        name = simpledialog.askstring("New project", "Project name:", parent=self)
+        name = simpledialog.askstring(t("new_project_btn"), t("project_name_prompt"), parent=self)
         if name is None:
             return
         name = name.strip()
@@ -499,9 +543,9 @@ class LunarGUI(tk.Tk):
             kitchen.select_project(PROJECTS_DIR, PROJECT_FILE, name)
             self._record_recent_project(name)
         except (ValueError, FileExistsError, OSError) as exc:
-            messagebox.showerror("Could not create project", str(exc), parent=self)
+            messagebox.showerror(t("could_not_create"), str(exc), parent=self)
             return
-        self.write(f"[project] Created and selected {name}\n", "ok")
+        self.write(t("project_created", name=name), "ok")
         self.refresh_project()
 
     def _select_project_from_tree(self):
@@ -509,15 +553,15 @@ class LunarGUI(tk.Tk):
             return
         name = self._selected_project_row()
         if name is None:
-            messagebox.showinfo("Select project", "Choose a project from the list first.", parent=self)
+            messagebox.showinfo(t("select_project"), t("choose_from_list"), parent=self)
             return
         try:
             kitchen.select_project(PROJECTS_DIR, PROJECT_FILE, name)
             self._record_recent_project(name)
         except (ValueError, OSError) as exc:
-            messagebox.showerror("Could not select project", str(exc), parent=self)
+            messagebox.showerror(t("could_not_select"), str(exc), parent=self)
             return
-        self.write(f"[project] Selected {name}\n", "ok")
+        self.write(t("project_selected", name=name), "ok")
         self.refresh_project()
 
     def _select_project_dialog(self):
@@ -525,14 +569,14 @@ class LunarGUI(tk.Tk):
             return
         names = kitchen.project_names(PROJECTS_DIR)
         if not names:
-            messagebox.showinfo("Select project", "Create a project first.", parent=self)
+            messagebox.showinfo(t("select_project"), t("create_first"), parent=self)
             return
         dialog = tk.Toplevel(self)
-        dialog.title("Select project")
+        dialog.title(t("select_project_btn"))
         dialog.configure(bg=C_BG)
         dialog.transient(self)
         dialog.grab_set()
-        tk.Label(dialog, text="Choose a project", font=self.f_sec,
+        tk.Label(dialog, text=t("choose_project"), font=self.f_sec,
                  fg=C_TEXT, bg=C_BG).pack(anchor="w", padx=14, pady=(14, 8))
         listing = tk.Listbox(
             dialog, bg=C_CARD, fg=C_TEXT, selectbackground=C_ACCENT,
@@ -552,18 +596,18 @@ class LunarGUI(tk.Tk):
                 kitchen.select_project(PROJECTS_DIR, PROJECT_FILE, name)
                 self._record_recent_project(name)
             except (ValueError, OSError) as exc:
-                messagebox.showerror("Could not select project", str(exc), parent=dialog)
+                messagebox.showerror(t("could_not_select"), str(exc), parent=dialog)
                 return
             dialog.destroy()
-            self.write(f"[project] Selected {name}\n", "ok")
+            self.write(t("project_selected", name=name), "ok")
             self.refresh_project()
 
         buttons = tk.Frame(dialog, bg=C_BG)
         buttons.pack(fill="x", padx=14, pady=14)
-        tk.Button(buttons, text="Select", command=choose, bg=C_ACCENT,
+        tk.Button(buttons, text=t("select"), command=choose, bg=C_ACCENT,
                   fg=C_TEXT, relief="flat", font=self.f_btn, padx=14, pady=7,
                   cursor="hand2").pack(side="right")
-        tk.Button(buttons, text="Cancel", command=dialog.destroy, bg=C_CARD,
+        tk.Button(buttons, text=t("cancel"), command=dialog.destroy, bg=C_CARD,
                   fg=C_TEXT, relief="flat", font=self.f_btn, padx=14, pady=7,
                   cursor="hand2").pack(side="right", padx=(0, 8))
         listing.bind("<Double-1>", choose)
@@ -575,24 +619,24 @@ class LunarGUI(tk.Tk):
             return
         name = self._selected_project_row()
         if name is None:
-            messagebox.showinfo("Delete project", "Choose a project from the list first.", parent=self)
+            messagebox.showinfo(t("delete_project"), t("choose_from_list"), parent=self)
             return
         if not messagebox.askyesno(
-            "Delete project",
-            f"Delete '{name}' and all of its files? This cannot be undone.",
+            t("delete_project"),
+            t("delete_confirm", name=name),
             parent=self,
         ):
             return
         try:
             kitchen.delete_project(PROJECTS_DIR, PROJECT_FILE, name)
         except (ValueError, FileNotFoundError, OSError) as exc:
-            messagebox.showerror("Could not delete project", str(exc), parent=self)
+            messagebox.showerror(t("could_not_delete"), str(exc), parent=self)
             return
         try:
             self._remove_project_metadata(name)
         except OSError as exc:
-            messagebox.showerror("Project preferences", str(exc), parent=self)
-        self.write(f"[project] Deleted {name}\n", "info")
+            messagebox.showerror(t("projects_title"), str(exc), parent=self)
+        self.write(t("project_deleted", name=name), "info")
         self.refresh_project()
 
     def _record_recent_project(self, name):
@@ -600,7 +644,7 @@ class LunarGUI(tk.Tk):
         try:
             config.set("recent_projects", [name, *recent[:9]])
         except OSError as exc:
-            messagebox.showerror("Recent projects", str(exc), parent=self)
+            messagebox.showerror(t("projects_title"), str(exc), parent=self)
 
     def _remove_project_metadata(self, name):
         favorites = [item for item in config.get("favorite_projects") if item != name]
@@ -616,19 +660,19 @@ class LunarGUI(tk.Tk):
     def _toggle_project_favorite(self):
         name = self._selected_project_row()
         if name is None:
-            messagebox.showinfo("Favorite project", "Choose a project from the list first.", parent=self)
+            messagebox.showinfo(t("favorite"), t("choose_from_list"), parent=self)
             return
         favorites = set(config.get("favorite_projects"))
         if name in favorites:
             favorites.remove(name)
-            label = "removed from favorites"
+            label = t("fav_removed")
         else:
             favorites.add(name)
-            label = "added to favorites"
+            label = t("fav_added")
         try:
             config.set("favorite_projects", sorted(favorites))
         except OSError as exc:
-            messagebox.showerror("Favorite project", str(exc), parent=self)
+            messagebox.showerror(t("favorite"), str(exc), parent=self)
             return
         self.write(f"[project] {name} {label}.\n", "info")
         self._populate_project_tree()
@@ -636,15 +680,15 @@ class LunarGUI(tk.Tk):
     def _edit_project_notes(self):
         name = self._selected_project_row()
         if name is None:
-            messagebox.showinfo("Project notes", "Choose a project from the list first.", parent=self)
+            messagebox.showinfo(t("notes"), t("choose_from_list"), parent=self)
             return
         dialog = tk.Toplevel(self)
-        dialog.title(f"Notes — {name}")
+        dialog.title(t("notes_title", name=name))
         dialog.configure(bg=C_BG)
         dialog.transient(self)
         dialog.grab_set()
         tk.Label(
-            dialog, text=f"Notes for {name}", font=self.f_sec, fg=C_TEXT, bg=C_BG,
+            dialog, text=t("notes_for", name=name), font=self.f_sec, fg=C_TEXT, bg=C_BG,
         ).pack(anchor="w", padx=14, pady=(14, 8))
         editor = tk.Text(
             dialog, width=54, height=10, bg=C_CARD, fg=C_TEXT,
@@ -663,19 +707,19 @@ class LunarGUI(tk.Tk):
             try:
                 config.set("project_notes", notes)
             except OSError as exc:
-                messagebox.showerror("Project notes", str(exc), parent=dialog)
+                messagebox.showerror(t("notes"), str(exc), parent=dialog)
                 return
             dialog.destroy()
-            self.write(f"[project] Notes saved for {name}.\n", "ok")
+            self.write(t("notes_saved", name=name), "ok")
 
         buttons = tk.Frame(dialog, bg=C_BG)
         buttons.pack(fill="x", padx=14, pady=14)
         tk.Button(
-            buttons, text="Save", command=save_notes, bg=C_ACCENT,
+            buttons, text=t("save"), command=save_notes, bg=C_ACCENT,
             fg=C_TEXT, relief="flat", font=self.f_btn, padx=14, pady=7,
         ).pack(side="right")
         tk.Button(
-            buttons, text="Cancel", command=dialog.destroy, bg=C_CARD,
+            buttons, text=t("cancel"), command=dialog.destroy, bg=C_CARD,
             fg=C_TEXT, relief="flat", font=self.f_btn, padx=14, pady=7,
         ).pack(side="right", padx=(0, 8))
         dialog.wait_visibility()
@@ -686,10 +730,10 @@ class LunarGUI(tk.Tk):
             return
         name = self._selected_project_row()
         if name is None:
-            messagebox.showinfo("Export project", "Choose a project from the list first.", parent=self)
+            messagebox.showinfo(t("export_project"), t("choose_from_list"), parent=self)
             return
         destination = filedialog.asksaveasfilename(
-            parent=self, title="Export project",
+            parent=self, title=t("export_title"),
             initialfile=f"{name}.zip", defaultextension=".zip",
             filetypes=(("ZIP archive", "*.zip"),),
         )
@@ -700,20 +744,20 @@ class LunarGUI(tk.Tk):
 
     def _export_project_worker(self, name, destination):
         archive = kitchen.export_project(PROJECTS_DIR, name, destination)
-        self.out_queue.put(("line", f"Exported project to {archive}\n"))
+        self.out_queue.put(("line", t("exported_to", path=archive)))
 
     def _import_project_dialog(self):
         if not self._require_idle():
             return
         archive = filedialog.askopenfilename(
-            parent=self, title="Import project",
+            parent=self, title=t("import_title"),
             filetypes=(("ZIP archive", "*.zip"), ("All files", "*")),
         )
         if not archive:
             return
         suggested_name = Path(archive).stem
         name = simpledialog.askstring(
-            "Import project", "Project name:", initialvalue=suggested_name, parent=self,
+            t("import_title"), t("import_name_prompt"), initialvalue=suggested_name, parent=self,
         )
         if name is not None:
             self._start_python_task(
@@ -722,7 +766,7 @@ class LunarGUI(tk.Tk):
 
     def _import_project_worker(self, archive, name):
         project = kitchen.import_project(PROJECTS_DIR, archive, name)
-        self.out_queue.put(("line", f"Imported project to {project}\n"))
+        self.out_queue.put(("line", t("imported_to", path=project)))
 
     def _build_file_browser(self):
         project = read_project()
@@ -731,11 +775,11 @@ class LunarGUI(tk.Tk):
             empty = tk.Frame(self.content, bg=C_CARD, padx=18, pady=18)
             empty.pack(fill="x", padx=10, pady=(0, 10))
             tk.Label(
-                empty, text="Select a project to browse its files.",
+                empty, text=t("select_project_to_browse"),
                 font=self.f_sec, fg=C_TEXT, bg=C_CARD,
             ).pack(anchor="w", pady=(0, 10))
             tk.Button(
-                empty, text="Select project", command=lambda: self._show_section("project"),
+                empty, text=t("select_project_btn"), command=lambda: self._show_section("project"),
                 bg=C_HOVER, fg=C_TEXT, activebackground=C_ACCENT,
                 relief="flat", font=self.f_btn, padx=12, pady=7, cursor="hand2",
             ).pack(anchor="w")
@@ -746,7 +790,7 @@ class LunarGUI(tk.Tk):
         file_row = tk.Frame(toolbar, bg=C_BG)
         file_row.pack(fill="x")
         tk.Button(
-            file_row, text="＋  Import files", command=self._import_project_files,
+            file_row, text=t("import_files"), command=self._import_project_files,
             bg=C_ACCENT, fg=C_TEXT, activebackground=C_HOVER,
             relief="flat", font=self.f_btn, padx=12, pady=8, cursor="hand2",
         ).pack(side="left")
@@ -758,22 +802,22 @@ class LunarGUI(tk.Tk):
         tools_row = tk.Frame(toolbar, bg=C_BG)
         tools_row.pack(fill="x", pady=(6, 0))
         tk.Button(
-            tools_row, text="Remove selected", command=self._remove_selected_project_file,
+            tools_row, text=t("remove_selected"), command=self._remove_selected_project_file,
             bg=C_CARD, fg=C_TEXT, activebackground=C_ERR,
             relief="flat", font=self.f_btn, padx=12, pady=8, cursor="hand2",
         ).pack(side="left")
         tk.Button(
-            tools_row, text="Compress", command=self._compress_selected_file,
+            tools_row, text=t("compress"), command=self._compress_selected_file,
             bg=C_CARD, fg=C_TEXT, activebackground=C_ACCENT,
             relief="flat", font=self.f_btn, padx=12, pady=8, cursor="hand2",
         ).pack(side="left", padx=(8, 0))
         tk.Button(
-            tools_row, text="Read & hash", command=self._verify_selected_file,
+            tools_row, text=t("read_hash"), command=self._verify_selected_file,
             bg=C_CARD, fg=C_TEXT, activebackground=C_ACCENT,
             relief="flat", font=self.f_btn, padx=12, pady=8, cursor="hand2",
         ).pack(side="left", padx=(8, 0))
         tk.Button(
-            tools_row, text="Information", command=self._show_selected_file_info,
+            tools_row, text=t("information"), command=self._show_selected_file_info,
             bg=C_CARD, fg=C_TEXT, activebackground=C_ACCENT,
             relief="flat", font=self.f_btn, padx=12, pady=8, cursor="hand2",
         ).pack(side="left", padx=(8, 0))
@@ -784,9 +828,9 @@ class LunarGUI(tk.Tk):
             container, columns=("type", "size"), show="tree headings",
             style="Kitchen.Treeview", selectmode="browse",
         )
-        self.file_tree.heading("#0", text="PROJECT PATH")
-        self.file_tree.heading("type", text="DETECTED TYPE")
-        self.file_tree.heading("size", text="SIZE")
+        self.file_tree.heading("#0", text=t("path_col"))
+        self.file_tree.heading("type", text=t("type_col"))
+        self.file_tree.heading("size", text=t("size_col"))
         self.file_tree.column("#0", width=320, anchor="w")
         self.file_tree.column("type", width=220, anchor="w")
         self.file_tree.column("size", width=100, anchor="e")
@@ -822,7 +866,7 @@ class LunarGUI(tk.Tk):
             return
         sources = filedialog.askopenfilenames(
             parent=self,
-            title="Import files into the project",
+            title=t("import_files"),
             filetypes=(("Android images and archives", "*.img *.zip *.tar *.bin *.dat"),
                        ("All files", "*")),
         )
@@ -834,9 +878,9 @@ class LunarGUI(tk.Tk):
                 os.path.join(PROJECTS_DIR, project), sources, self.file_destination.get()
             )
         except (FileNotFoundError, OSError, ValueError) as exc:
-            messagebox.showerror("Could not import files", str(exc), parent=self)
+            messagebox.showerror(t("could_not_import"), str(exc), parent=self)
             return
-        self.write(f"[files] Imported {len(copied)} file(s) into {self.file_destination.get()}\n", "ok")
+        self.write(t("files_imported", count=len(copied), dest=self.file_destination.get()), "ok")
         self._populate_file_tree(os.path.join(PROJECTS_DIR, project))
 
     def _remove_selected_project_file(self):
@@ -844,12 +888,12 @@ class LunarGUI(tk.Tk):
             return
         selection = self.file_tree.selection() if hasattr(self, "file_tree") else ()
         if not selection:
-            messagebox.showinfo("Remove file", "Choose a project file first.", parent=self)
+            messagebox.showinfo(t("remove_file"), t("choose_from_list"), parent=self)
             return
         relative_path = selection[0]
         if not messagebox.askyesno(
-            "Remove project file",
-            f"Remove '{relative_path}' from the project?",
+            t("remove_file"),
+            t("remove_file_confirm", name=relative_path),
             parent=self,
         ):
             return
@@ -859,9 +903,9 @@ class LunarGUI(tk.Tk):
                 os.path.join(PROJECTS_DIR, project), relative_path
             )
         except (OSError, ValueError) as exc:
-            messagebox.showerror("Could not remove file", str(exc), parent=self)
+            messagebox.showerror(t("could_not_remove"), str(exc), parent=self)
             return
-        self.write(f"[files] Removed {relative_path}\n", "info")
+        self.write(t("file_removed", name=relative_path), "info")
         self._populate_file_tree(os.path.join(PROJECTS_DIR, project))
 
     def _show_file_details(self, event):
@@ -873,12 +917,11 @@ class LunarGUI(tk.Tk):
         try:
             info = kitchen.image_info(path)
         except OSError as exc:
-            messagebox.showerror("File information", str(exc), parent=self)
+            messagebox.showerror(t("file_info"), str(exc), parent=self)
             return
         messagebox.showinfo(
-            "File details",
-            f"Path: {info['path']}\nDetected type: {info['type']}\n"
-            f"Size: {self._format_file_size(info['size'])}",
+            t("file_details"),
+            t("file_info_body", path=info['path'], type=info['type'], size=self._format_file_size(info['size'])),
             parent=self,
         )
 
@@ -887,13 +930,13 @@ class LunarGUI(tk.Tk):
             return None
         selection = self.file_tree.selection()
         if not selection:
-            messagebox.showinfo("Project file", "Choose a project file first.", parent=self)
+            messagebox.showinfo(t("files_title"), t("choose_from_list"), parent=self)
             return None
         project = read_project()
         path = (Path(PROJECTS_DIR) / project / selection[0]).resolve()
         project_root = (Path(PROJECTS_DIR) / project).resolve()
         if project_root not in path.parents or not path.is_file():
-            messagebox.showerror("Project file", "The selected file is no longer available.", parent=self)
+            messagebox.showerror(t("files_title"), t("script_not_found", path=str(path)), parent=self)
             return None
         return path
 
@@ -904,24 +947,23 @@ class LunarGUI(tk.Tk):
         try:
             info = kitchen.image_info(path)
         except OSError as exc:
-            messagebox.showerror("File information", str(exc), parent=self)
+            messagebox.showerror(t("file_info"), str(exc), parent=self)
             return
         messagebox.showinfo(
-            "File information",
-            f"Path: {info['path']}\nDetected type: {info['type']}\n"
-            f"Size: {self._format_file_size(info['size'])}",
+            t("file_info"),
+            t("file_info_body", path=info['path'], type=info['type'], size=self._format_file_size(info['size'])),
             parent=self,
         )
 
     def _verify_selected_file(self):
         path = self._selected_file_path()
         if path is not None:
-            self._start_python_task("Read file and calculate hashes", self._verify_image_worker, path)
+            self._start_python_task(t("read_hash"), self._verify_image_worker, path)
 
     def _verify_image_worker(self, path):
-        self.out_queue.put(("line", f"Reading {path} and calculating hashes...\n"))
+        self.out_queue.put(("line", t("reading_hashes", path=path)))
         hashes = kitchen.verify_image(path)
-        self.out_queue.put(("line", "File read completed. Hashes (not checksum validation):\n"))
+        self.out_queue.put(("line", t("hash_done")))
         for name, value in hashes.items():
             self.out_queue.put(("line", f"{name}: {value}\n"))
 
@@ -930,12 +972,12 @@ class LunarGUI(tk.Tk):
         if path is None:
             return
         dialog = tk.Toplevel(self)
-        dialog.title("Compress or decompress")
+        dialog.title(t("compress_title"))
         dialog.configure(bg=C_BG)
         dialog.transient(self)
         dialog.grab_set()
         tk.Label(
-            dialog, text="Choose an operation and output file",
+            dialog, text=t("compress_sub"),
             font=self.f_sec, fg=C_TEXT, bg=C_BG,
         ).pack(anchor="w", padx=14, pady=(14, 8))
 
@@ -959,21 +1001,21 @@ class LunarGUI(tk.Tk):
             suffix = {"gzip": ".gz", "gunzip": "", "lz4": ".lz4", "unlz4": ""}[operation]
             default_name = path.name + suffix if suffix else path.stem
             destination = filedialog.asksaveasfilename(
-                parent=dialog, title="Save processed image as",
+                parent=dialog, title=t("output_file"),
                 initialfile=default_name,
             )
             if destination:
                 output_path.set(destination)
 
         tk.Button(
-            output_row, text="Browse", command=choose_output,
+            output_row, text=t("browse"), command=choose_output,
             bg=C_CARD, fg=C_TEXT, relief="flat", font=self.f_btn, padx=10,
         ).pack(side="left", padx=(8, 0))
 
         def start():
             destination = output_path.get().strip()
             if not destination:
-                messagebox.showerror("Output file", "Choose an output file.", parent=dialog)
+                messagebox.showerror(t("output_file"), t("choose_output"), parent=dialog)
                 return
             dialog.destroy()
             self._start_python_task(
@@ -987,11 +1029,11 @@ class LunarGUI(tk.Tk):
         buttons = tk.Frame(dialog, bg=C_BG)
         buttons.pack(fill="x", padx=14, pady=(0, 14))
         tk.Button(
-            buttons, text="Run", command=start, bg=C_ACCENT, fg=C_TEXT,
+            buttons, text=t("run_action"), command=start, bg=C_ACCENT, fg=C_TEXT,
             relief="flat", font=self.f_btn, padx=14, pady=7,
         ).pack(side="right")
         tk.Button(
-            buttons, text="Cancel", command=dialog.destroy, bg=C_CARD,
+            buttons, text=t("cancel"), command=dialog.destroy, bg=C_CARD,
             fg=C_TEXT, relief="flat", font=self.f_btn, padx=14, pady=7,
         ).pack(side="right", padx=(0, 8))
         dialog.wait_visibility()
@@ -999,17 +1041,17 @@ class LunarGUI(tk.Tk):
 
     def _compress_image_worker(self, source, destination, action):
         result = kitchen.compress_image(source, destination, action)
-        self.out_queue.put(("line", f"Created {result}\n"))
+        self.out_queue.put(("line", t("created", path=result)))
         self.out_queue.put(
-            ("line", f"Output size: {self._format_file_size(result.stat().st_size)}\n")
+            ("line", t("output_size", size=self._format_file_size(result.stat().st_size)))
         )
 
     def _require_idle(self):
         if not self.operation_running:
             return True
         messagebox.showwarning(
-            "Operation in progress",
-            "Wait for the current operation to finish before changing project files.",
+            t("op_in_progress"),
+            t("wait_op"),
             parent=self,
         )
         return False
@@ -1031,7 +1073,7 @@ class LunarGUI(tk.Tk):
         return card
 
     def _build_workspace(self):
-        self._page_heading(self.content, "Workspace", "Workspace summary")
+        self._page_heading(self.content, t("workspace_title"), t("workspace_sub"))
 
         projects = kitchen.project_names(PROJECTS_DIR)
         project = read_project()
@@ -1040,9 +1082,9 @@ class LunarGUI(tk.Tk):
         metrics = tk.Frame(self.content, bg=C_BG)
         metrics.pack(fill="x", padx=10, pady=(0, 12))
         values = [
-            ("Projects", str(len(projects)), C_TEXT),
-            ("Build files", str(build_files), C_TEXT),
-            ("Operations", str(sum(len(actions) for _, _, actions in SECTIONS)), C_OK),
+            (t("projects"), str(len(projects)), C_TEXT),
+            (t("build_files"), str(build_files), C_TEXT),
+            (t("operations"), str(sum(len(actions) for _, _, actions in get_sections())), C_OK),
         ]
         for index, (label, value, color) in enumerate(values):
             self._make_metric(metrics, label, value, color).grid(
@@ -1054,13 +1096,13 @@ class LunarGUI(tk.Tk):
         project_card.pack(fill="x", padx=10, pady=(0, 12))
         title_row = tk.Frame(project_card, bg=C_CARD)
         title_row.pack(fill="x")
-        tk.Label(title_row, text="▰  Current project", font=self.f_sec,
+        tk.Label(title_row, text=f"▰  {t('current_project')}", font=self.f_sec,
                  fg=C_TEXT, bg=C_CARD).pack(side="left")
         status_color = C_OK if project != "None" else C_WARN
-        tk.Label(title_row, text="ACTIVE" if project != "None" else "NOT SELECTED",
+        tk.Label(title_row, text=t("active") if project != "None" else t("not_selected"),
                  font=self.f_sub, fg=status_color, bg=C_CARD).pack(side="right")
         tk.Button(
-            title_row, text="Browse files  →",
+            title_row, text=t("browse_files"),
             command=lambda: self._show_section("files"),
             bg=C_HOVER, fg=C_TEXT, activebackground=C_ACCENT,
             relief="flat", font=self.f_btn, padx=9, pady=5,
@@ -1073,18 +1115,18 @@ class LunarGUI(tk.Tk):
         if project != "None" and os.path.isdir(project_path):
             folders = [name for name in ("Input", "Build", "Output")
                        if os.path.isdir(os.path.join(project_path, name))]
-        detail = "  ·  ".join(folders) if folders else "Select or create a project to get started."
+        detail = "  ·  ".join(folders) if folders else t("select_or_create")
         tk.Label(project_card, text=detail, font=self.f_sub,
                  fg=C_SUBTEXT, bg=C_CARD).pack(anchor="w")
 
-        self._page_heading(self.content, "Kitchen actions", "Choose a workflow")
+        self._page_heading(self.content, t("kitchen_actions"), t("choose_workflow"))
         actions_frame = tk.Frame(self.content, bg=C_BG)
         actions_frame.pack(fill="x", padx=10)
         shortcuts = [
-            ("Project management", "Manage your ROM projects", "project", C_ACCENT),
-            ("Unpack images", "Extract a ROM or partition image", "unpack", "#4c9bba"),
-            ("Repack and package", "Build images and ROM packages", "repack", C_WARN),
-            ("Utilities", "Mount, resize, or debloat partitions", "misc", "#9d83c7"),
+            (t("project_management"), t("project_management_desc"), "project", C_ACCENT),
+            (t("unpack_images"), t("unpack_images_desc"), "unpack", "#4c9bba"),
+            (t("repack_package"), t("repack_package_desc"), "repack", C_WARN),
+            (t("utilities"), t("utilities_desc"), "misc", "#9d83c7"),
         ]
         for index, (title, subtitle, section, color) in enumerate(shortcuts):
             card = tk.Frame(actions_frame, bg=C_CARD, padx=12, pady=10)
@@ -1095,7 +1137,7 @@ class LunarGUI(tk.Tk):
                      fg=C_TEXT, bg=C_CARD).pack(anchor="w")
             tk.Label(card, text=subtitle, font=self.f_sub,
                      fg=C_SUBTEXT, bg=C_CARD).pack(anchor="w", pady=(3, 7))
-            tk.Button(card, text="Open  →", command=lambda s=section: self._show_section(s),
+            tk.Button(card, text=t("open"), command=lambda s=section: self._show_section(s),
                       bg=C_HOVER, fg=color, activebackground=color,
                       activeforeground=C_TEXT, relief="flat", font=self.f_btn,
                       padx=10, pady=5, cursor="hand2").pack(anchor="w")
@@ -1112,11 +1154,11 @@ class LunarGUI(tk.Tk):
             tk.Frame(card, bg=color, height=3).pack(fill="x", pady=(0, 9))
             tk.Label(card, text=label, font=self.f_sec, fg=C_TEXT,
                      bg=C_CARD, anchor="w").pack(fill="x")
-            description = "Requires a selected project" if need_proj else "Project management"
+            description = t("requires_project") if need_proj else t("project_mgmt")
             tk.Label(card, text=description, font=self.f_sub, fg=C_SUBTEXT,
                      bg=C_CARD, anchor="w").pack(fill="x", pady=(3, 9))
             tk.Button(
-                card, text="▶  Run", command=lambda s=script, needs=need_proj, name=label:
+                card, text=t("run"), command=lambda s=script, needs=need_proj, name=label:
                 self.run_script(s, needs, name),
                 bg=C_HOVER, fg=C_TEXT, activebackground=color,
                 activeforeground="#ffffff", relief="flat", font=self.f_btn,
@@ -1128,25 +1170,25 @@ class LunarGUI(tk.Tk):
     def _refresh_inspector(self):
         for child in self.inspector.winfo_children():
             child.destroy()
-        self._inspector_heading("Project")
+        self._inspector_heading(t("inspector_project"))
         project = read_project()
         project_card = tk.Frame(self.inspector, bg=C_CARD, padx=14, pady=14)
         project_card.pack(fill="x", pady=(0, 12))
-        tk.Label(project_card, text="CURRENT PROJECT", font=self.f_sub,
+        tk.Label(project_card, text=t("current_project").upper(), font=self.f_sub,
                  fg=C_SUBTEXT, bg=C_CARD).pack(anchor="w")
         tk.Label(project_card, text=project, font=self.f_sec,
                  fg=C_OK if project != "None" else C_WARN,
                  bg=C_CARD, wraplength=220, justify="left").pack(anchor="w", pady=(8, 12))
-        tk.Button(project_card, text="↻  Refresh project", command=self.refresh_project,
+        tk.Button(project_card, text=t("refresh_project"), command=self.refresh_project,
                   bg=C_HOVER, fg=C_TEXT, activebackground=C_ACCENT,
                   relief="flat", font=self.f_btn, padx=9, pady=7,
                   cursor="hand2").pack(fill="x")
 
-        self._inspector_heading("Quick actions")
+        self._inspector_heading(t("inspector_quick"))
         for label, callback, color in (
-            ("New Project", self._create_project_dialog, C_ACCENT),
-            ("Select Project", self._select_project_dialog, "#4c9bba"),
-            ("Browse project files", lambda: self._show_section("files"), "#9d83c7"),
+            (t("new_project_btn"), self._create_project_dialog, C_ACCENT),
+            (t("select_project_btn"), self._select_project_dialog, "#4c9bba"),
+            (t("browse_project_files"), lambda: self._show_section("files"), "#9d83c7"),
         ):
             tk.Button(
                 self.inspector, text=f"▰  {label}",
@@ -1155,8 +1197,8 @@ class LunarGUI(tk.Tk):
                 activeforeground=C_TEXT, relief="flat", font=self.f_btn,
                 anchor="w", padx=12, pady=11, cursor="hand2",
             ).pack(fill="x", pady=3)
-        self._inspector_heading("Workspace")
-        tk.Label(self.inspector, text="Project files are stored in\nProjects/",
+        self._inspector_heading(t("inspector_workspace"))
+        tk.Label(self.inspector, text=t("stored_in"),
                  font=self.f_sub, fg=C_SUBTEXT, bg=C_BG,
                  justify="left").pack(anchor="w", pady=(0, 8))
 
@@ -1174,20 +1216,20 @@ class LunarGUI(tk.Tk):
 
         bar = tk.Frame(bottom, bg=_PALETTE["console"])
         bar.pack(fill="x", padx=10)
-        tk.Label(bar, text="▣  OUTPUT", font=self.f_sec, fg=C_TEXT,
+        tk.Label(bar, text=t("output"), font=self.f_sec, fg=C_TEXT,
                  bg=_PALETTE["console"], pady=8).pack(side="left")
-        self.output_count_lbl = tk.Label(bar, text="0 entries", font=self.f_sub,
+        self.output_count_lbl = tk.Label(bar, text=f"0 {t('entries')}", font=self.f_sub,
                                          fg=C_SUBTEXT, bg=_PALETTE["console"])
         self.output_count_lbl.pack(side="left", padx=(8, 0))
-        self.stop_btn = tk.Button(bar, text="■ STOP", command=self.stop_process,
+        self.stop_btn = tk.Button(bar, text=t("stop"), command=self.stop_process,
                                   bg=C_ERR, fg=_PALETTE["stop_fg"], relief="flat",
                                   font=self.f_btn, padx=10, state="disabled",
                                   cursor="hand2")
         self.stop_btn.pack(side="right", padx=8, pady=4)
-        tk.Button(bar, text="CLEAR", command=self.clear_console,
+        tk.Button(bar, text=t("clear"), command=self.clear_console,
                   bg=C_HOVER, fg=C_TEXT, relief="flat",
                   font=self.f_btn, padx=10, cursor="hand2").pack(side="right", pady=4)
-        tk.Button(bar, text="COPY", command=self.copy_console,
+        tk.Button(bar, text=t("copy"), command=self.copy_console,
                   bg=C_HOVER, fg=C_TEXT, relief="flat",
                   font=self.f_btn, padx=10, cursor="hand2").pack(side="right", padx=(0, 6), pady=4)
 
@@ -1228,14 +1270,14 @@ class LunarGUI(tk.Tk):
                                 fg=C_OK if p != "None" else C_WARN)
         if hasattr(self, "inspector"):
             self._show_section(self.active_section)
-        self.write(f"[projeto] {p}\n", "info")
+        self.write(t("project_refreshed", name=p), "info")
 
     def clear_console(self):
         self.console.configure(state="normal")
         self.console.delete("1.0", "end")
         self.console.configure(state="disabled")
         self.output_count = 0
-        self.output_count_lbl.configure(text="0 entries")
+        self.output_count_lbl.configure(text=f"0 {t('entries')}")
 
     def copy_console(self):
         text = self.console.get("1.0", "end-1c")
@@ -1248,11 +1290,11 @@ class LunarGUI(tk.Tk):
         self.console.see("end")
         self.console.configure(state="disabled")
         self.output_count += text.count("\n") or 1
-        self.output_count_lbl.configure(text=f"{self.output_count} entries")
+        self.output_count_lbl.configure(text=f"{self.output_count} {t('entries')}")
 
     def run_script(self, script, need_proj, label):
         if self.operation_running:
-            self.write("[aviso] Ja existe uma tarefa em execucao. Pare-a antes.\n", "err")
+            self.write(t("task_running"), "err")
             return
         if script == "new_project.sh":
             self._create_project_dialog()
@@ -1267,11 +1309,11 @@ class LunarGUI(tk.Tk):
             self._unpack_super_dialog()
             return
         if need_proj and read_project() == "None":
-            self.write("[erro] Nenhum projeto selecionado - use 'Select Project' primeiro.\n", "err")
+            self.write(t("no_project_selected"), "err")
             return
         path = os.path.join(ROOT, "scripts", script)
         if not os.path.exists(path):
-            self.write(f"[erro] Script nao encontrado: {path}\n", "err")
+            self.write(t("script_not_found", path=path), "err")
             return
         self.write(f"\n===== {label} ($ bash scripts/{script}) =====\n", "cmd")
         self.operation_running = True
@@ -1282,17 +1324,17 @@ class LunarGUI(tk.Tk):
     def _unpack_super_dialog(self):
         project = read_project()
         if project == "None":
-            messagebox.showerror("Unpack super image", "Select a project first.", parent=self)
+            messagebox.showerror(t("unpack_super_title"), t("select_project_first_unpack"), parent=self)
             return
         source = filedialog.askopenfilename(
             parent=self,
-            title="Select super.img",
+            title=t("select_super"),
             filetypes=(("Android images", "*.img *.bin"), ("All files", "*")),
         )
         if not source:
             return
         self._start_python_task(
-            "Unpack super image",
+            t("unpack_super_title"),
             self._unpack_super_worker,
             source,
             os.path.join(PROJECTS_DIR, project),
@@ -1301,7 +1343,7 @@ class LunarGUI(tk.Tk):
 
     def _start_python_task(self, label, worker, *args, cancellable=False):
         if self.operation_running:
-            self.write("[aviso] Ja existe uma tarefa em execucao. Pare-a antes.\n", "err")
+            self.write(t("task_running"), "err")
             return
         self.operation_running = True
         self.stop_btn.configure(state="normal" if cancellable else "disabled")
@@ -1342,7 +1384,7 @@ class LunarGUI(tk.Tk):
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 bufsize=1, universal_newlines=True)
         except FileNotFoundError:
-            self.out_queue.put(("line", "[erro] bash nao encontrado no sistema.\n"))
+            self.out_queue.put(("line", t("script_not_found", path="bash") + "\n"))
             self.out_queue.put(("done", ""))
             return
         self.current_proc = proc
@@ -1361,14 +1403,14 @@ class LunarGUI(tk.Tk):
         self.entry.delete(0, "end")
         self._last_entry_len = 0
         if self.current_proc is None or self.current_proc.poll() is not None:
-            self.write("[info] Nenhuma tarefa em execucao para receber entrada.\n", "info")
+            self.write(t("no_task_input"), "info")
             return
         try:
             self.current_proc.stdin.write(text + "\n")
             self.current_proc.stdin.flush()
             self.write(f"> {text}\n", "info")
         except Exception as e:
-            self.write(f"[erro] Falha ao enviar entrada: {e}\n", "err")
+            self.write(t("input_failed", err=e), "err")
 
     def _maybe_echo(self, event):
         # Enter no Entry ja tratado acima; impede newline duplicado
@@ -1386,7 +1428,7 @@ class LunarGUI(tk.Tk):
                     self.write(data)
                 elif kind == "rc":
                     ok = data == "0"
-                    self.write(f"[finalizado, codigo de saida: {data}]\n",
+                    self.write(t("finished_code", code=data),
                                "ok" if ok else "err")
                 elif kind == "done":
                     self.current_proc = None
@@ -1401,9 +1443,9 @@ class LunarGUI(tk.Tk):
         if self.current_proc is not None:
             try:
                 self.current_proc.terminate()
-                self.write("[info] Processo encerrado pelo usuario.\n", "info")
+                self.write(t("stopped_by_user"), "info")
             except OSError as exc:
-                self.write(f"[erro] Could not stop process: {exc}\n", "err")
+                self.write(t("could_not_stop", err=exc), "err")
 
 
 def main():

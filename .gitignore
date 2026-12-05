@@ -1,2 +1,4 @@
 /tools/project
 /*.img
+__pycache__/
+*.pyc

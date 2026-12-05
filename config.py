@@ -8,6 +8,7 @@ from pathlib import Path
 
 DEFAULTS = {
     "theme": "dark",
+    "language": "pt",
     "cache_enabled": True,
     "cache_ttl_hours": 24,
     "favorite_projects": [],
@@ -46,6 +47,9 @@ class Config:
         if key == "theme":
             if value not in ("dark", "light"):
                 raise ValueError("Theme must be 'dark' or 'light'.")
+        elif key == "language":
+            if value not in ("pt", "en", "es"):
+                raise ValueError("Language must be 'pt', 'en', or 'es'.")
         elif key == "cache_enabled":
             if not isinstance(value, bool):
                 raise TypeError("cache_enabled must be a boolean.")
