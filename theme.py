@@ -20,6 +20,23 @@ THEMES = {
         "console_fg": "#d0d5df",
         "stop_fg": "#1a1d2e",
     },
+    "tech": {
+        "bg": "#060b10",
+        "panel": "#0a121a",
+        "card": "#0f1b26",
+        "hover": "#16293a",
+        "accent": "#22d3ee",
+        "accent2": "#a3e635",
+        "text": "#e8fbff",
+        "subtext": "#7fa6b6",
+        "ok": "#34d399",
+        "warn": "#fbbf24",
+        "error": "#fb7185",
+        "console": "#03070b",
+        "console_text": "#010406",
+        "console_fg": "#b9e8f2",
+        "stop_fg": "#04121a",
+    },
     "light": {
         "bg": "#f4f6fa",
         "panel": "#e7ebf2",
@@ -39,13 +56,23 @@ THEMES = {
     },
 }
 
+THEME_ORDER = ("dark", "tech", "light")
+
 
 def get_theme(name=None):
     selected = name or config.get("theme")
     return THEMES.get(selected, THEMES["dark"])
 
 
+def next_theme(name=None):
+    selected = name or config.get("theme")
+    if selected not in THEME_ORDER:
+        return THEME_ORDER[0]
+    index = THEME_ORDER.index(selected)
+    return THEME_ORDER[(index + 1) % len(THEME_ORDER)]
+
+
 def toggle_theme():
-    selected = "light" if config.get("theme") == "dark" else "dark"
+    selected = next_theme()
     config.set("theme", selected)
     return selected

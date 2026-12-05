@@ -15,6 +15,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk, font as tkfont
 
 import kitchen
+import filesystems
 from config import config
 import theme as theme_manager
 from i18n import t, get_lang, set_lang
@@ -150,9 +151,17 @@ class LunarGUI(tk.Tk):
         s.map("Kitchen.Treeview", background=[("selected", C_ACCENT)])
 
     def _update_theme_button(self):
+        current = config.get("theme")
+        label_key = {
+            "dark": "tech_theme", "tech": "light_theme", "light": "dark_theme",
+        }.get(current, "tech_theme")
         if hasattr(self, "theme_btn"):
-            label = t("light_theme") if config.get("theme") == "dark" else t("dark_theme")
-            self.theme_btn.configure(text=label)
+            self.theme_btn.configure(text=t(label_key))
+        if hasattr(self, "tech_badge"):
+            if current == "tech":
+                self.tech_badge.pack(side="left", padx=(14, 0))
+            else:
+                self.tech_badge.pack_forget()
 
     def _toggle_theme(self):
         try:
@@ -245,7 +254,14 @@ class LunarGUI(tk.Tk):
 
         form = tk.Frame(dialog, bg=C_BG, padx=16, pady=16)
         form.pack(fill="both", expand=True)
-        theme_var = tk.StringVar(value=config.get("theme"))
+        theme_labels = {
+            "dark": t("theme_dark"),
+            "tech": t("theme_tech"),
+            "light": t("theme_light"),
+        }
+        theme_reverse = {v: k for k, v in theme_labels.items()}
+        current_theme = config.get("theme")
+        theme_var = tk.StringVar(value=theme_labels.get(current_theme, t("theme_dark")))
         lang_labels = {"pt": "Português (BR)", "en": "English", "es": "Español"}
         lang_reverse = {v: k for k, v in lang_labels.items()}
         current_lang = get_lang()
@@ -257,7 +273,7 @@ class LunarGUI(tk.Tk):
             row=0, column=0, sticky="w", pady=6,
         )
         ttk.Combobox(
-            form, textvariable=theme_var, values=("dark", "light"),
+            form, textvariable=theme_var, values=list(theme_labels.values()),
             state="readonly", width=18,
         ).grid(row=0, column=1, sticky="e", pady=6)
 
@@ -302,8 +318,9 @@ class LunarGUI(tk.Tk):
             try:
                 ttl = int(ttl_var.get())
                 selected_lang = lang_reverse.get(lang_var.get(), "pt")
+                selected_theme = theme_reverse.get(theme_var.get(), "dark")
                 config.update({
-                    "theme": theme_var.get(),
+                    "theme": selected_theme,
                     "language": selected_lang,
                     "cache_enabled": cache_var.get(),
                     "cache_ttl_hours": ttl,
@@ -328,6 +345,8 @@ class LunarGUI(tk.Tk):
         dialog.focus_set()
 
     def _build_header(self):
+        self.tech_strip = tk.Frame(self, bg=C_ACCENT2, height=2)
+        self.tech_strip.pack(fill="x")
         head = tk.Frame(self, bg=C_PANEL, height=62)
         head.pack(fill="x")
         head.pack_propagate(False)
@@ -350,6 +369,12 @@ class LunarGUI(tk.Tk):
         self.subtitle_lbl = tk.Label(head, text=t("app_subtitle"), font=self.f_sub,
                  fg=C_SUBTEXT, bg=C_PANEL)
         self.subtitle_lbl.pack(side="left", padx=24)
+        self.tech_badge = tk.Label(
+            head, text=t("tech_badge"), font=self.f_btn,
+            fg=C_ACCENT2, bg=C_PANEL,
+        )
+        if config.get("theme") == "tech":
+            self.tech_badge.pack(side="left", padx=(14, 0))
         right = tk.Frame(head, bg=C_PANEL)
         right.pack(side="right", padx=16)
         self.settings_btn = tk.Button(
@@ -387,6 +412,7 @@ class LunarGUI(tk.Tk):
             ("▤", "files", "nav_files"),
             ("▱", "unpack", "nav_unpack"),
             ("◆", "repack", "nav_repack"),
+            ("▣", "build", "nav_build"),
             ("▦", "misc", "nav_tools"),
         ]
         for icon, key, label_key in self._nav_items:
@@ -410,7 +436,7 @@ class LunarGUI(tk.Tk):
 
     def _show_section(self, section):
         self.active_section = section
-        for key in ("workspace", "project", "files", "unpack", "repack", "misc"):
+        for key in ("workspace", "project", "files", "unpack", "repack", "build", "misc"):
             button = getattr(self, f"nav_{key}")
             active = key == section
             button.configure(
@@ -428,6 +454,8 @@ class LunarGUI(tk.Tk):
         elif section == "files":
             self._page_heading(self.content, t("files_title"), t("files_sub"))
             self._build_file_browser()
+        elif section == "build":
+            self._build_fs_page()
         else:
             titles = {
                 "unpack": (t("unpack_title"), t("unpack_sub")),
@@ -1046,6 +1074,274 @@ class LunarGUI(tk.Tk):
             ("line", t("output_size", size=self._format_file_size(result.stat().st_size)))
         )
 
+    def _build_fs_page(self):
+        project = read_project()
+        project_dir = os.path.join(PROJECTS_DIR, project) if project != "None" else ""
+
+        self._page_heading(self.content, t("build_title"), t("build_sub"))
+
+        status = filesystems.tools_status()
+        tools_card = tk.Frame(self.content, bg=C_CARD, padx=16, pady=12)
+        tools_card.pack(fill="x", padx=10, pady=(0, 12))
+        tk.Label(tools_card, text=t("build_tools"), font=self.f_sec,
+                 fg=C_SUBTEXT, bg=C_CARD).pack(anchor="w", pady=(0, 8))
+        for filesystem in filesystems.FILESYSTEMS:
+            row = tk.Frame(tools_card, bg=C_CARD)
+            row.pack(fill="x", pady=2)
+            tk.Label(row, text=filesystem.upper(), font=self.f_mono,
+                     fg=C_ACCENT, bg=C_CARD, width=8, anchor="w").pack(side="left")
+            parts = []
+            for tool, path in status[filesystem].items():
+                parts.append(f"{tool} {'✓' if path else '✗'}")
+            tk.Label(row, text="   ".join(parts), font=self.f_mono,
+                     fg=C_OK if all(status[filesystem].values()) else C_ERR,
+                     bg=C_CARD, anchor="w").pack(side="left")
+
+        form = tk.Frame(self.content, bg=C_CARD, padx=16, pady=14)
+        form.pack(fill="x", padx=10, pady=(0, 12))
+        form.grid_columnconfigure(1, weight=1)
+
+        partition_var = tk.StringVar(value=filesystems.PARTITIONS[0])
+        filesystem_var = tk.StringVar(value="erofs")
+        compression_var = tk.StringVar(value="lz4hc")
+        level_var = tk.StringVar(value="9")
+
+        def default_source(partition):
+            if not project_dir:
+                return ""
+            for area in ("Build", "Input"):
+                candidate = os.path.join(project_dir, area, partition)
+                if os.path.isdir(candidate):
+                    return candidate
+            return os.path.join(project_dir, "Build", partition)
+
+        def default_output(partition):
+            if not project_dir:
+                return ""
+            return os.path.join(project_dir, "Output", f"{partition}.img")
+
+        source_var = tk.StringVar(value=default_source(partition_var.get()))
+        output_var = tk.StringVar(value=default_output(partition_var.get()))
+        size_var = tk.StringVar(value="")
+
+        def add_label(row, text):
+            tk.Label(form, text=text, font=self.f_sub, fg=C_TEXT, bg=C_CARD).grid(
+                row=row, column=0, sticky="w", pady=6, padx=(0, 12)
+            )
+
+        add_label(0, t("build_partition"))
+        partition_box = ttk.Combobox(
+            form, textvariable=partition_var, values=filesystems.PARTITIONS,
+            state="readonly", width=16,
+        )
+        partition_box.grid(row=0, column=1, sticky="w", pady=6)
+
+        add_label(1, t("build_filesystem"))
+        filesystem_box = ttk.Combobox(
+            form, textvariable=filesystem_var, values=filesystems.FILESYSTEMS,
+            state="readonly", width=16,
+        )
+        filesystem_box.grid(row=1, column=1, sticky="w", pady=6)
+
+        add_label(2, t("build_source"))
+        source_row = tk.Frame(form, bg=C_CARD)
+        source_row.grid(row=2, column=1, sticky="ew", pady=6)
+        source_entry = tk.Entry(
+            source_row, textvariable=source_var, bg=C_HOVER, fg=C_TEXT,
+            insertbackground=C_TEXT, relief="flat", font=self.f_sub,
+        )
+        source_entry.pack(side="left", fill="x", expand=True, ipady=5)
+
+        def browse_source():
+            chosen = filedialog.askdirectory(
+                parent=self, title=t("build_browse_source"),
+                initialdir=source_var.get() or project_dir or os.path.expanduser("~"),
+            )
+            if chosen:
+                source_var.set(chosen)
+
+        tk.Button(
+            source_row, text=t("build_browse_source"), command=browse_source,
+            bg=C_CARD, fg=C_TEXT, activebackground=C_ACCENT, relief="flat",
+            font=self.f_btn, padx=9, pady=4, cursor="hand2",
+        ).pack(side="left", padx=(8, 0))
+
+        add_label(3, t("build_output"))
+        output_row = tk.Frame(form, bg=C_CARD)
+        output_row.grid(row=3, column=1, sticky="ew", pady=6)
+        output_entry = tk.Entry(
+            output_row, textvariable=output_var, bg=C_HOVER, fg=C_TEXT,
+            insertbackground=C_TEXT, relief="flat", font=self.f_sub,
+        )
+        output_entry.pack(side="left", fill="x", expand=True, ipady=5)
+
+        def browse_output():
+            chosen = filedialog.asksaveasfilename(
+                parent=self, title=t("build_browse_output"),
+                initialdir=os.path.dirname(output_var.get()) or project_dir or os.path.expanduser("~"),
+                initialfile=os.path.basename(output_var.get()) or f"{partition_var.get()}.img",
+                defaultextension=".img",
+                filetypes=(("Android image", "*.img"), ("All files", "*")),
+            )
+            if chosen:
+                output_var.set(chosen)
+
+        tk.Button(
+            output_row, text=t("build_browse_output"), command=browse_output,
+            bg=C_CARD, fg=C_TEXT, activebackground=C_ACCENT, relief="flat",
+            font=self.f_btn, padx=9, pady=4, cursor="hand2",
+        ).pack(side="left", padx=(8, 0))
+
+        add_label(4, t("build_size"))
+        size_row = tk.Frame(form, bg=C_CARD)
+        size_row.grid(row=4, column=1, sticky="w", pady=6)
+        tk.Entry(
+            size_row, textvariable=size_var, width=8, bg=C_HOVER, fg=C_TEXT,
+            insertbackground=C_TEXT, relief="flat", font=self.f_sub,
+        ).pack(side="left", ipady=5)
+        tk.Label(
+            size_row, text=f"  {t('build_auto')} · {t('build_size_hint')}",
+            font=self.f_sub, fg=C_SUBTEXT, bg=C_CARD,
+        ).pack(side="left")
+
+        add_label(5, t("build_compression"))
+        compression_row = tk.Frame(form, bg=C_CARD)
+        compression_row.grid(row=5, column=1, sticky="w", pady=6)
+        compression_box = ttk.Combobox(
+            compression_row, textvariable=compression_var,
+            values=filesystems.COMPRESSIONS, state="readonly", width=12,
+        )
+        compression_box.pack(side="left")
+        tk.Label(
+            compression_row, text=t("build_level"), font=self.f_sub,
+            fg=C_SUBTEXT, bg=C_CARD,
+        ).pack(side="left", padx=(12, 6))
+        level_spin = tk.Spinbox(
+            compression_row, textvariable=level_var, from_=0, to=12, width=5,
+            bg=C_HOVER, fg=C_TEXT, insertbackground=C_TEXT, relief="flat",
+        )
+        level_spin.pack(side="left")
+
+        status_lbl = tk.Label(
+            form, text="", font=self.f_sub, fg=C_SUBTEXT, bg=C_CARD,
+            wraplength=620, justify="left",
+        )
+        status_lbl.grid(row=6, column=0, columnspan=2, sticky="w", pady=(10, 4))
+
+        def update_state(*_event):
+            filesystem = filesystem_var.get()
+            missing = filesystems.missing_tools(filesystem) if filesystem in filesystems.FILESYSTEMS else []
+            erofs = filesystem == "erofs"
+            compression_box.configure(state="readonly" if erofs else "disabled")
+            level_spin.configure(state="normal" if erofs else "disabled")
+            if missing:
+                status_lbl.configure(
+                    text=t("build_tools_missing", fs=filesystem, tools=", ".join(missing)),
+                    fg=C_ERR,
+                )
+            elif project == "None":
+                status_lbl.configure(text=t("build_no_project"), fg=C_WARN)
+            else:
+                status_lbl.configure(text=t("build_partition_hint"), fg=C_SUBTEXT)
+
+        def sync_paths(*_event):
+            partition = partition_var.get()
+            source_var.set(default_source(partition))
+            output_var.set(default_output(partition))
+            update_state()
+
+        filesystem_box.bind("<<ComboboxSelected>>", update_state)
+        partition_box.bind("<<ComboboxSelected>>", sync_paths)
+        update_state()
+
+        actions = tk.Frame(form, bg=C_CARD)
+        actions.grid(row=7, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        def start_build():
+            if not self._require_idle():
+                return
+            partition = partition_var.get()
+            filesystem = filesystem_var.get()
+            source = source_var.get().strip()
+            output = output_var.get().strip()
+            if project == "None":
+                messagebox.showwarning(t("build_title"), t("build_no_project"), parent=self)
+                return
+            if not source or not os.path.isdir(source):
+                messagebox.showerror(t("build_title"), t("build_source_missing"), parent=self)
+                return
+            if not output:
+                messagebox.showerror(t("build_title"), t("build_output_missing"), parent=self)
+                return
+            missing = filesystems.missing_tools(filesystem)
+            if missing:
+                messagebox.showerror(
+                    t("build_title"),
+                    t("build_tools_missing", fs=filesystem, tools=", ".join(missing)),
+                    parent=self,
+                )
+                return
+            size_text = size_var.get().strip()
+            size_mb = None
+            if size_text:
+                try:
+                    size_mb = int(size_text)
+                except ValueError:
+                    size_mb = -1
+                if not 1 <= size_mb <= filesystems.MAX_SIZE_MB:
+                    messagebox.showerror(t("build_title"), t("build_invalid_size"), parent=self)
+                    return
+            overwrite = False
+            if os.path.exists(output):
+                if not messagebox.askyesno(t("build_title"), t("build_overwrite"), parent=self):
+                    return
+                overwrite = True
+            try:
+                level = int(level_var.get())
+            except ValueError:
+                level = 9
+            self._start_python_task(
+                t("build_running", partition=partition, fs=filesystem),
+                self._build_fs_worker,
+                partition,
+                filesystem,
+                source,
+                output,
+                size_mb,
+                compression_var.get(),
+                level,
+                overwrite,
+                cancellable=True,
+            )
+
+        tk.Button(
+            actions, text=t("build_run"), command=start_build, bg=C_ACCENT,
+            fg=C_TEXT, activebackground=C_HOVER, relief="flat",
+            font=self.f_btn, padx=14, pady=9, cursor="hand2",
+        ).pack(side="left")
+        tk.Label(
+            form, text=t("build_note"), font=self.f_sub, fg=C_SUBTEXT,
+            bg=C_CARD, wraplength=620, justify="left",
+        ).grid(row=8, column=0, columnspan=2, sticky="w", pady=(14, 0))
+
+    def _build_fs_worker(
+        self, partition, filesystem, source, output, size_mb,
+        compression, level, overwrite,
+    ):
+        result = filesystems.build_filesystem(
+            partition,
+            filesystem,
+            source,
+            output,
+            size_mb=size_mb,
+            compression=compression,
+            level=level,
+            overwrite=overwrite,
+            on_line=lambda line: self.out_queue.put(("line", f"{line}\n")),
+            on_process=lambda process: setattr(self, "current_proc", process),
+        )
+        self.out_queue.put(("line", t("build_done", path=result)))
+
     def _require_idle(self):
         if not self.operation_running:
             return True
@@ -1126,13 +1422,15 @@ class LunarGUI(tk.Tk):
             (t("project_management"), t("project_management_desc"), "project", C_ACCENT),
             (t("unpack_images"), t("unpack_images_desc"), "unpack", "#4c9bba"),
             (t("repack_package"), t("repack_package_desc"), "repack", C_WARN),
+            (t("quick_build_title"), t("quick_build_desc"), "build", C_ACCENT2),
             (t("utilities"), t("utilities_desc"), "misc", "#9d83c7"),
         ]
         for index, (title, subtitle, section, color) in enumerate(shortcuts):
             card = tk.Frame(actions_frame, bg=C_CARD, padx=12, pady=10)
             row, column = divmod(index, 2)
-            card.grid(row=row, column=column, sticky="nsew",
-                      padx=(0, 8 if column == 0 else 0), pady=4)
+            span = 2 if index == len(shortcuts) - 1 and len(shortcuts) % 2 else 1
+            card.grid(row=row, column=column, columnspan=span, sticky="nsew",
+                      padx=(0, 8 if column == 0 and span == 1 else 0), pady=4)
             tk.Label(card, text=title, font=self.f_sec,
                      fg=C_TEXT, bg=C_CARD).pack(anchor="w")
             tk.Label(card, text=subtitle, font=self.f_sub,

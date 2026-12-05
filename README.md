@@ -25,6 +25,16 @@ formato:
 sudo apt install lz4
 ```
 
+Para gerar imagens de partição (`erofs`, `ext4` e `f2fs`), instale as
+ferramentas de sistema correspondentes:
+
+```bash
+sudo apt install erofs-utils e2fsprogs f2fs-tools
+```
+
+A tela **Compactar** mostra em tempo real quais ferramentas foram detectadas e
+quais estão ausentes.
+
 Alguns fluxos podem exigir outras ferramentas do sistema ou permissões
 adicionais. A interface e os scripts exibem os erros quando uma dependência
 necessária não está disponível.
@@ -52,8 +62,13 @@ launcher compatível.
   não reconhecidos aparecem como desconhecidos.
 - **Unpack de `super.img`:** fluxo integrado em Python, incluindo conversão de
   imagem sparse quando necessário e extração das partições.
-- **Tema e preferências:** alternância entre tema escuro/claro e configuração
-  persistente do tema e do cache de análise de imagens.
+- **Compactar partições:** gera imagens `erofs`, `ext4` ou `f2fs` a partir das
+  pastas `system`, `vendor`, `product` e `odm`, com escolha de tamanho,
+  compressão/nível EROFS e verificação das ferramentas instaladas
+  (`mkfs.erofs`, `mkfs.ext4`, `mkfs.f2fs` e `sload.f2fs`). Somente a imagem de
+  saída é criada; as pastas de origem não são modificadas.
+- **Tema e preferências:** três temas (escuro, tecnológico e claro) e
+  configuração persistente do tema, do idioma e do cache de análise de imagens.
 - **Informações de arquivo:** tipo detectado e tamanho para arquivos e pastas do
   projeto.
 - **Leitura e hashes:** lê o arquivo completo e calcula MD5, SHA-1 e SHA-256.
@@ -104,6 +119,7 @@ tarefas, histórico de operações com desfazer/refazer nem verificação autom�
 de atualizações. A leitura com hashes e compressão não convertem formatos de
 ROM e não substituem a validação contra checksums publicados.
 
-O suporte a fluxos adicionais para formatos como EROFS e F2FS também pode ser
-expandido. A detecção de tipo reconhece alguns cabeçalhos, mas isso não significa
-que todos os fluxos de edição e repack estejam disponíveis para esses formatos.
+A geração de imagens EROFS, EXT4 e F2FS está disponível, mas o unpack/repack
+completo desses formatos ainda depende das ferramentas externas e dos scripts
+legados. A detecção de tipo reconhece alguns cabeçalhos, mas isso não significa
+que todos os fluxos de edição estejam disponíveis para todos os formatos.

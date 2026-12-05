@@ -45,8 +45,8 @@ class Config:
     @staticmethod
     def _validate(key, value):
         if key == "theme":
-            if value not in ("dark", "light"):
-                raise ValueError("Theme must be 'dark' or 'light'.")
+            if value not in ("dark", "tech", "light"):
+                raise ValueError("Theme must be 'dark', 'tech', or 'light'.")
         elif key == "language":
             if value not in ("pt", "en", "es"):
                 raise ValueError("Language must be 'pt', 'en', or 'es'.")
