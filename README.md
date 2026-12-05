@@ -1,58 +1,89 @@
-# **Lunar Kitchen for Linux**
+# Lunar Kitchen
 
-## Information
+Interface gráfica para organizar projetos de ROM Android e executar ferramentas
+de unpack, repack e manutenção de imagens no Linux.
 
-This kitchen only currently supports debian based linux distributions and so modifications to the code may be required for other distributions.
+> **Estado do projeto:** o aplicativo combina uma interface Python/Tkinter com
+> scripts Bash existentes. Nem todas as operações foram migradas para a
+> interface, e vários recursos ainda estão em desenvolvimento ou são ideias
+> para versões futuras.
 
-## Prepare:
+## Requisitos
 
-Update Dependencies:
+O projeto é voltado principalmente a distribuições Linux baseadas em Debian.
+Instale os requisitos básicos com:
 
-     sudo apt update && sudo apt upgrade -y
-     sudo apt install android-sdk-libsparse-utils simg2img -y
+```bash
+sudo apt update
+sudo apt install python3 python3-tk bash android-sdk-libsparse-utils simg2img
+```
 
-Download The Kitchen:
+Alguns fluxos podem exigir outras ferramentas do sistema ou permissões
+adicionais. A interface e os scripts exibem os erros quando uma dependência
+necessária não está disponível.
 
-	 git clone -b sanehyuke-lunar-kitchen-executable https://github.com/XhakaTK/lunar-kitchen.git
-	 cd lunar-kitchen
+## Instalação e execução
 
-## Run the application
+```bash
+git clone -b sanehyuke-lunar-kitchen-executable https://github.com/XhakaTK/lunar-kitchen.git
+cd lunar-kitchen
+./lunar-kitchen
+```
 
-The direct executable opens the graphical interface (there is no terminal menu):
+O executável abre a interface gráfica. `./gui.sh` também está disponível como
+launcher compatível.
 
-     sudo apt install python3 python3-tk -y
-     ./lunar-kitchen
+## Recursos disponíveis
 
-`./gui.sh` remains available as a compatibility launcher. The GUI still uses
-Bash helper scripts and the system image utilities installed above; these
-runtime dependencies are not bundled into the application archive.
+- **Projetos:** criar, selecionar e excluir projetos. Cada projeto organiza os
+  arquivos nas pastas `Input`, `Build` e `Output`.
+- **Arquivos do projeto:** importar arquivos de imagem e arquivos compactados,
+  visualizar tamanho e tipo detectado, e remover arquivos da área do projeto.
+- **Detecção de tipo:** identifica formatos conhecidos a partir do cabeçalho do
+  arquivo; formatos não reconhecidos aparecem como desconhecidos.
+- **Unpack de `super.img`:** fluxo integrado em Python, incluindo conversão de
+  imagem sparse quando necessário e extração das partições.
+- **Outras operações:** atalhos para scripts existentes de unpack, repack,
+  empacotamento de ROM, montagem e desmontagem de partições, redimensionamento,
+  desativação de vbmeta e debloat.
+- **Saída das operações:** tarefas longas são executadas em segundo plano e
+  exibem a saída em um console na interface. É possível interromper o processo
+  em execução; algumas operações também podem solicitar entrada pelo console.
 
-## Build a Linux x86_64 distribution
+Os fluxos além do gerenciamento de projetos, navegação de arquivos e unpack de
+`super.img` ainda dependem dos scripts Bash legados. Os recursos variam de
+acordo com o formato de imagem e as ferramentas instaladas.
 
-Build the `.tar.gz` archive on a Linux x86_64 machine:
+## Uso básico
 
-     ./scripts/build_linux_x64.sh
+1. Abra **Projects** e crie ou selecione um projeto.
+2. Em **Files**, importe os arquivos para `Input`, `Build` ou `Output`.
+3. Use **Unpack**, **Repack** ou **Tools** para iniciar uma operação disponível.
+4. Acompanhe a saída no console inferior da janela.
 
-The archive is written to `dist/lunar-kitchen-linux-x64.tar.gz`. Extract it and
-launch the included executable:
+## Criar uma distribuição Linux x86_64
 
-     tar -xzf dist/lunar-kitchen-linux-x64.tar.gz
-     cd lunar-kitchen
-     ./lunar-kitchen
+Em uma máquina Linux x86_64, execute:
 
-The archive includes the GUI, scripts, tools, and assets. Python 3 with
-Tkinter, Bash, and the system utilities required by individual workflows must
-be installed separately.
+```bash
+./scripts/build_linux_x64.sh
+```
 
-- The GUI opens a dark dashboard with sidebar navigation for Workspace,
-  Projects, Files, Unpack, Repack, and Tools. Project creation/selection,
-  file import/browsing, image-type detection, and super-image extraction are
-  coordinated by Python without terminal prompts. Other existing image
-  workflows still use their legacy helper scripts and have not yet been ported.
+O arquivo `dist/lunar-kitchen-linux-x64.tar.gz` contém a interface, os scripts,
+as ferramentas incluídas e os recursos visuais. Python 3 com Tkinter, Bash e as
+dependências de sistema necessárias aos fluxos escolhidos continuam sendo
+instalados separadamente.
 
-- Image-type detection and the project file browser are inspired by the
-  workflow in [MIO-KITCHEN-SOURCE](https://github.com/ColdWindScholar/MIO-KITCHEN-SOURCE).
+## Limitações e melhorias futuras
 
-Recommended workflow: create or select a project, unpack an image, edit its
-contents, and repack the image.
+O projeto ainda não inclui alternância de tema, configurações persistentes,
+favoritos ou notas por projeto, exportação/importação de projetos, cache
+persistente de análise, barra de progresso com estimativa de tempo, histórico
+de operações com desfazer/refazer nem verificação automática de atualizações.
+Também não há suporte integrado geral para verificação criptográfica de
+integridade ou compressão e conversão de imagens. Esses itens são possibilidades
+para trabalho futuro, não recursos disponíveis atualmente.
 
+O suporte a fluxos adicionais para formatos como EROFS e F2FS também pode ser
+expandido. A detecção de tipo reconhece alguns cabeçalhos, mas isso não significa
+que todos os fluxos de edição e repack estejam disponíveis para esses formatos.
