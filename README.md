@@ -18,6 +18,13 @@ sudo apt update
 sudo apt install python3 python3-tk bash android-sdk-libsparse-utils simg2img
 ```
 
+`lz4` é opcional e necessário apenas para compressão e descompressão nesse
+formato:
+
+```bash
+sudo apt install lz4
+```
+
 Alguns fluxos podem exigir outras ferramentas do sistema ou permissões
 adicionais. A interface e os scripts exibem os erros quando uma dependência
 necessária não está disponível.
@@ -36,13 +43,24 @@ launcher compatível.
 ## Recursos disponíveis
 
 - **Projetos:** criar, selecionar e excluir projetos. Cada projeto organiza os
-  arquivos nas pastas `Input`, `Build` e `Output`.
+  arquivos nas pastas `Input`, `Build` e `Output`; favoritos, notas, projetos
+  recentes e importação/exportação de arquivos ZIP também estão disponíveis.
 - **Arquivos do projeto:** importar arquivos de imagem e arquivos compactados,
   visualizar tamanho e tipo detectado, e remover arquivos da área do projeto.
 - **Detecção de tipo:** identifica formatos conhecidos a partir do cabeçalho do
-  arquivo; formatos não reconhecidos aparecem como desconhecidos.
+  arquivo e mantém um cache persistente com expiração configurável; formatos
+  não reconhecidos aparecem como desconhecidos.
 - **Unpack de `super.img`:** fluxo integrado em Python, incluindo conversão de
   imagem sparse quando necessário e extração das partições.
+- **Tema e preferências:** alternância entre tema escuro/claro e configuração
+  persistente do tema e do cache de análise de imagens.
+- **Informações de arquivo:** tipo detectado e tamanho para arquivos e pastas do
+  projeto.
+- **Leitura e hashes:** lê o arquivo completo e calcula MD5, SHA-1 e SHA-256.
+  Isso não valida os hashes contra valores esperados nem prova que o conteúdo
+  esteja semanticamente íntegro.
+- **Compressão:** comprime e descomprime arquivos com gzip; LZ4 está disponível
+  quando o executável `lz4` estiver instalado.
 - **Outras operações:** atalhos para scripts existentes de unpack, repack,
   empacotamento de ROM, montagem e desmontagem de partições, redimensionamento,
   desativação de vbmeta e debloat.
@@ -50,9 +68,10 @@ launcher compatível.
   exibem a saída em um console na interface. É possível interromper o processo
   em execução; algumas operações também podem solicitar entrada pelo console.
 
-Os fluxos além do gerenciamento de projetos, navegação de arquivos e unpack de
-`super.img` ainda dependem dos scripts Bash legados. Os recursos variam de
-acordo com o formato de imagem e as ferramentas instaladas.
+Com exceção do gerenciamento de projetos, das ferramentas de arquivos e do
+unpack de `super.img`, as operações de unpack/repack ainda dependem dos scripts
+Bash legados. Os recursos variam de acordo com o formato de imagem e as
+ferramentas instaladas.
 
 ## Uso básico
 
@@ -74,15 +93,16 @@ as ferramentas incluídas e os recursos visuais. Python 3 com Tkinter, Bash e as
 dependências de sistema necessárias aos fluxos escolhidos continuam sendo
 instalados separadamente.
 
+As preferências ficam em `~/.config/lunar-kitchen/config.json` (ou no diretório
+definido por `XDG_CONFIG_HOME`), e o cache de análise em
+`~/.cache/lunar-kitchen` (ou `XDG_CACHE_HOME`).
+
 ## Limitações e melhorias futuras
 
-O projeto ainda não inclui alternância de tema, configurações persistentes,
-favoritos ou notas por projeto, exportação/importação de projetos, cache
-persistente de análise, barra de progresso com estimativa de tempo, histórico
-de operações com desfazer/refazer nem verificação automática de atualizações.
-Também não há suporte integrado geral para verificação criptográfica de
-integridade ou compressão e conversão de imagens. Esses itens são possibilidades
-para trabalho futuro, não recursos disponíveis atualmente.
+O projeto ainda não inclui barra de progresso com estimativa de tempo, fila de
+tarefas, histórico de operações com desfazer/refazer nem verificação automática
+de atualizações. A leitura com hashes e compressão não convertem formatos de
+ROM e não substituem a validação contra checksums publicados.
 
 O suporte a fluxos adicionais para formatos como EROFS e F2FS também pode ser
 expandido. A detecção de tipo reconhece alguns cabeçalhos, mas isso não significa

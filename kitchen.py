@@ -1,11 +1,21 @@
 """Python-native project and image helpers for Lunar Kitchen."""
+import gzip
+import hashlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
+import zlib
+import zipfile
 from pathlib import Path
+from pathlib import PurePosixPath
 
+from cache import Cache
+
+
+analysis_cache = Cache()
 
 PROJECT_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}\Z")
 PROJECT_AREAS = ("Input", "Build", "Output")
@@ -95,7 +105,7 @@ def delete_project(projects_dir, project_file, name):
         marker.write_text("", encoding="utf-8")
 
 
-def image_type(file_path):
+def _detect_image_type(file_path):
     path = Path(file_path)
     with path.open("rb") as image:
         header = image.read(4096)
@@ -118,6 +128,100 @@ def image_type(file_path):
     if len(header) >= 262 and header[257:262] == b"ustar":
         return "TAR archive"
     return "Unknown image type"
+
+
+def image_type(file_path):
+    path = Path(file_path)
+    stat = path.stat()
+    key = (
+        f"image-type:{path.resolve()}:{stat.st_size}:"
+        f"{stat.st_mtime_ns}:{stat.st_ctime_ns}"
+    )
+    cached = analysis_cache.get(key)
+    if cached is not None:
+        return cached
+    result = _detect_image_type(path)
+    analysis_cache.set(key, result)
+    return result
+
+
+def image_info(file_path):
+    path = Path(file_path)
+    stat = path.stat()
+    return {
+        "path": str(path),
+        "size": stat.st_size if path.is_file() else None,
+        "type": image_type(path) if path.is_file() else "Folder",
+    }
+
+
+def verify_image(file_path, chunk_size=4 * 1024 * 1024):
+    path = Path(file_path)
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be greater than zero.")
+    digests = {
+        "MD5": hashlib.md5(),
+        "SHA1": hashlib.sha1(),
+        "SHA256": hashlib.sha256(),
+    }
+    with path.open("rb") as image:
+        while chunk := image.read(chunk_size):
+            for digest in digests.values():
+                digest.update(chunk)
+    return {name: digest.hexdigest() for name, digest in digests.items()}
+
+
+def compress_image(input_path, output_path, action):
+    source = Path(input_path)
+    destination = Path(output_path)
+    actions = {"gzip", "gunzip", "lz4", "unlz4"}
+    if action not in actions:
+        raise ValueError(f"Unsupported compression action: {action}")
+    if not source.is_file():
+        raise FileNotFoundError(f"Input image does not exist: {source}")
+    if source.resolve() == destination.resolve():
+        raise ValueError("Input and output paths must be different.")
+    if not destination.parent.is_dir():
+        raise FileNotFoundError(f"Output directory does not exist: {destination.parent}")
+
+    lz4 = None
+    if action in ("lz4", "unlz4"):
+        lz4 = shutil.which("lz4")
+        if not lz4:
+            raise FileNotFoundError("lz4 was not found. Install the lz4 package.")
+
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+    )
+    os.close(descriptor)
+    try:
+        if action in ("gzip", "gunzip"):
+            source_opener = gzip.open if action == "gunzip" else open
+            destination_opener = gzip.open if action == "gzip" else open
+            with source_opener(source, "rb") as input_file:
+                with destination_opener(temporary, "wb") as output_file:
+                    shutil.copyfileobj(input_file, output_file)
+        else:
+            command = (
+                [lz4, "-z", "-f", str(source), temporary]
+                if action == "lz4"
+                else [lz4, "-d", "-f", str(source), temporary]
+            )
+            result = subprocess.run(
+                command, capture_output=True, text=True, check=False
+            )
+            if result.returncode:
+                detail = result.stderr.strip() or f"exit code {result.returncode}"
+                raise RuntimeError(f"lz4 failed: {detail}")
+        os.chmod(temporary, stat.S_IMODE(source.stat().st_mode) & 0o666)
+        os.replace(temporary, destination)
+    except (OSError, EOFError, gzip.BadGzipFile, RuntimeError, zlib.error):
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
+    return destination
 
 
 def list_project_files(project_dir):
@@ -190,6 +294,117 @@ def remove_project_file(project_dir, relative_path):
         path.rmdir()
     else:
         path.unlink()
+
+
+def export_project(projects_dir, name, archive_path):
+    project = _project_path(projects_dir, name)
+    if not project.is_dir() or project.is_symlink():
+        raise FileNotFoundError(f"Project does not exist: {name}")
+    archive = Path(archive_path)
+    if archive.resolve() == project.resolve() or project.resolve() in archive.resolve().parents:
+        raise ValueError("The export archive cannot be inside the project.")
+    if not archive.parent.is_dir():
+        raise FileNotFoundError(f"Output directory does not exist: {archive.parent}")
+
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=f".{archive.name}.", suffix=".tmp", dir=archive.parent
+    )
+    os.close(descriptor)
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            for area in PROJECT_AREAS:
+                area_root = project / area
+                if not area_root.is_dir() or area_root.is_symlink():
+                    continue
+                bundle.writestr(f"{name}/{area}/", "")
+                for current, directories, filenames in os.walk(area_root, followlinks=False):
+                    current_path = Path(current)
+                    directories[:] = sorted(
+                        folder for folder in directories
+                        if not (current_path / folder).is_symlink()
+                    )
+                    for folder in directories:
+                        folder_path = current_path / folder
+                        bundle.writestr(
+                            f"{name}/{folder_path.relative_to(project).as_posix()}/", ""
+                        )
+                    for filename in sorted(filenames):
+                        file_path = current_path / filename
+                        if file_path.is_symlink() or not file_path.is_file():
+                            continue
+                        bundle.write(
+                            file_path,
+                            f"{name}/{file_path.relative_to(project).as_posix()}",
+                        )
+        os.replace(temporary, archive)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
+    return archive
+
+
+def import_project(projects_dir, archive_path, name=None):
+    archive = Path(archive_path)
+    if not archive.is_file():
+        raise FileNotFoundError(f"Project archive does not exist: {archive}")
+    with zipfile.ZipFile(archive) as bundle:
+        entries = bundle.infolist()
+        if not entries:
+            raise ValueError("Project archive is empty.")
+        root_name = None
+        safe_entries = []
+        seen_files = set()
+        for entry in entries:
+            raw_name = entry.filename
+            entry_path = PurePosixPath(raw_name)
+            if (
+                not raw_name
+                or "\\" in raw_name
+                or entry_path.is_absolute()
+                or any(part in ("", ".", "..") for part in entry_path.parts)
+            ):
+                raise ValueError("Project archive contains an unsafe path.")
+            if root_name is None:
+                root_name = entry_path.parts[0]
+            if entry_path.parts[0] != root_name:
+                raise ValueError("Project archive must contain exactly one project.")
+            if len(entry_path.parts) == 1 and entry.is_dir():
+                continue
+            if len(entry_path.parts) < 2 or entry_path.parts[1] not in PROJECT_AREAS:
+                raise ValueError("Project archive contains files outside its workspace folders.")
+            file_type = (entry.external_attr >> 16) & 0o170000
+            if file_type == stat.S_IFLNK:
+                raise ValueError("Project archive must not contain symbolic links.")
+            relative = Path(*entry_path.parts[1:])
+            if not entry.is_dir():
+                if relative in seen_files:
+                    raise ValueError("Project archive contains duplicate file paths.")
+                seen_files.add(relative)
+            safe_entries.append((entry, relative))
+
+        if root_name is None:
+            raise ValueError("Project archive does not name a project.")
+        project_name = name if name is not None else root_name
+        destination = _project_path(projects_dir, project_name)
+        created = create_project(projects_dir, project_name)
+        try:
+            for entry, relative in safe_entries:
+                target = created / relative
+                if created.resolve() not in target.resolve().parents:
+                    raise ValueError("Project archive contains an unsafe destination.")
+                if entry.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with bundle.open(entry) as source, target.open("xb") as output:
+                    shutil.copyfileobj(source, output)
+        except Exception:
+            shutil.rmtree(destination)
+            raise
+    return destination
 
 
 def _run_tool(command, on_line=None, on_process=None):

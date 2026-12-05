@@ -29,6 +29,9 @@ cp -a \
     "$ROOT/gui.sh" \
     "$ROOT/gui.py" \
     "$ROOT/kitchen.py" \
+    "$ROOT/config.py" \
+    "$ROOT/cache.py" \
+    "$ROOT/theme.py" \
     "$ROOT/README.md" \
     "$ROOT/scripts" \
     "$ROOT/tools" \
